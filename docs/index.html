@@ -253,31 +253,40 @@ it sooner."</b></p>
 
 </div>
 
-<!-- jsdiff 9.0.0 (BSD-3-Clause) inlined so the page is fully self-contained; see THIRD-PARTY-NOTICES.md -->
+<!-- jsdiff 9.0.0 (BSD-3-Clause) inlined so the page is fully self-contained; see
+     THIRD-PARTY-NOTICES.md. canonical copy: src/vendor/diff.js -->
 <script>
+// @redline-src-begin vendor/diff.js
 ((global,factory)=>{"object"==typeof exports&&"undefined"!=typeof module?factory(exports):"function"==typeof define&&define.amd?define(["exports"],factory):factory((global="undefined"!=typeof globalThis?globalThis:global||self).Diff={})})(this,function(exports){class Diff{diff(oldStr,newStr,options={}){let callback;"function"==typeof options?(callback=options,options={}):"callback"in options&&(callback=options.callback);oldStr=this.castInput(oldStr,options),newStr=this.castInput(newStr,options),oldStr=this.removeEmpty(this.tokenize(oldStr,options)),newStr=this.removeEmpty(this.tokenize(newStr,options));return this.diffWithOptionsObj(oldStr,newStr,options,callback)}diffWithOptionsObj(oldTokens,newTokens,options,callback){let _a,done=value=>{if(value=this.postProcess(value,options),!callback)return value;setTimeout(function(){callback(value)},0)},newLen=newTokens.length,oldLen=oldTokens.length,editLength=1,maxEditLength=newLen+oldLen;null!=options.maxEditLength&&(maxEditLength=Math.min(maxEditLength,options.maxEditLength));var maxExecutionTime=null!=(_a=options.timeout)?_a:1/0;let abortAfterTimestamp=Date.now()+maxExecutionTime,bestPath=[{oldPos:-1,lastComponent:void 0}],newPos=this.extractCommon(bestPath[0],newTokens,oldTokens,0,options);if(bestPath[0].oldPos+1>=oldLen&&newPos+1>=newLen)return done(this.buildValues(bestPath[0].lastComponent,newTokens,oldTokens));let minDiagonalToConsider=-1/0,maxDiagonalToConsider=1/0,execEditLength=()=>{for(let diagonalPath=Math.max(minDiagonalToConsider,-editLength);diagonalPath<=Math.min(maxDiagonalToConsider,editLength);diagonalPath+=2){let basePath;var removePath=bestPath[diagonalPath-1],addPath=bestPath[diagonalPath+1];removePath&&(bestPath[diagonalPath-1]=void 0);let canAdd=!1;addPath&&(addPathNewPos=addPath.oldPos-diagonalPath,canAdd=addPath&&0<=addPathNewPos&&addPathNewPos<newLen);var addPathNewPos=removePath&&removePath.oldPos+1<oldLen;if(canAdd||addPathNewPos){if(basePath=!addPathNewPos||canAdd&&removePath.oldPos<addPath.oldPos?this.addToPath(addPath,!0,!1,0,options):this.addToPath(removePath,!1,!0,1,options),newPos=this.extractCommon(basePath,newTokens,oldTokens,diagonalPath,options),basePath.oldPos+1>=oldLen&&newPos+1>=newLen)return done(this.buildValues(basePath.lastComponent,newTokens,oldTokens))||!0;(bestPath[diagonalPath]=basePath).oldPos+1>=oldLen&&(maxDiagonalToConsider=Math.min(maxDiagonalToConsider,diagonalPath-1)),newPos+1>=newLen&&(minDiagonalToConsider=Math.max(minDiagonalToConsider,diagonalPath+1))}else bestPath[diagonalPath]=void 0}editLength++};if(callback)!function exec(){setTimeout(function(){if(editLength>maxEditLength||Date.now()>abortAfterTimestamp)return callback(void 0);execEditLength()||exec()},0)}();else for(;editLength<=maxEditLength&&Date.now()<=abortAfterTimestamp;){var ret=execEditLength();if(ret)return ret}}addToPath(path,added,removed,oldPosInc,options){var last=path.lastComponent;return last&&!options.oneChangePerToken&&last.added===added&&last.removed===removed?{oldPos:path.oldPos+oldPosInc,lastComponent:{count:last.count+1,added:added,removed:removed,previousComponent:last.previousComponent}}:{oldPos:path.oldPos+oldPosInc,lastComponent:{count:1,added:added,removed:removed,previousComponent:last}}}extractCommon(basePath,newTokens,oldTokens,diagonalPath,options){var newLen=newTokens.length,oldLen=oldTokens.length;let oldPos=basePath.oldPos,newPos=oldPos-diagonalPath,commonCount=0;for(;newPos+1<newLen&&oldPos+1<oldLen&&this.equals(oldTokens[oldPos+1],newTokens[newPos+1],options);)newPos++,oldPos++,commonCount++,options.oneChangePerToken&&(basePath.lastComponent={count:1,previousComponent:basePath.lastComponent,added:!1,removed:!1});return commonCount&&!options.oneChangePerToken&&(basePath.lastComponent={count:commonCount,previousComponent:basePath.lastComponent,added:!1,removed:!1}),basePath.oldPos=oldPos,newPos}equals(left,right,options){return options.comparator?options.comparator(left,right):left===right||!!options.ignoreCase&&left.toLowerCase()===right.toLowerCase()}removeEmpty(array){var ret=[];for(let i=0;i<array.length;i++)array[i]&&ret.push(array[i]);return ret}castInput(value,options){return value}tokenize(value,options){return Array.from(value)}join(chars){return chars.join("")}postProcess(changeObjects,options){return changeObjects}get useLongestToken(){return!1}buildValues(lastComponent,newTokens,oldTokens){for(var nextComponent,components=[];lastComponent;)components.push(lastComponent),nextComponent=lastComponent.previousComponent,delete lastComponent.previousComponent,lastComponent=nextComponent;components.reverse();var componentLen=components.length;let componentPos=0,newPos=0,oldPos=0;for(;componentPos<componentLen;componentPos++){var component=components[componentPos];if(component.removed)component.value=this.join(oldTokens.slice(oldPos,oldPos+component.count)),oldPos+=component.count;else{if(!component.added&&this.useLongestToken){let value=newTokens.slice(newPos,newPos+component.count);value=value.map(function(value,i){i=oldTokens[oldPos+i];return i.length>value.length?i:value}),component.value=this.join(value)}else component.value=this.join(newTokens.slice(newPos,newPos+component.count));newPos+=component.count,component.added||(oldPos+=component.count)}}return components}}class CharacterDiff extends Diff{}let characterDiff=new CharacterDiff;function longestCommonPrefix(str1,str2){let i;for(i=0;i<str1.length&&i<str2.length;i++)if(str1[i]!=str2[i])return str1.slice(0,i);return str1.slice(0,i)}function longestCommonSuffix(str1,str2){let i;if(!str1||!str2||str1[str1.length-1]!=str2[str2.length-1])return"";for(i=0;i<str1.length&&i<str2.length;i++)if(str1[str1.length-(i+1)]!=str2[str2.length-(i+1)])return str1.slice(-i);return str1.slice(-i)}function replacePrefix(string,oldPrefix,newPrefix){if(string.slice(0,oldPrefix.length)!=oldPrefix)throw Error(`string ${JSON.stringify(string)} doesn't start with prefix ${JSON.stringify(oldPrefix)}; this is a bug`);return newPrefix+string.slice(oldPrefix.length)}function replaceSuffix(string,oldSuffix,newSuffix){if(!oldSuffix)return string+newSuffix;if(string.slice(-oldSuffix.length)!=oldSuffix)throw Error(`string ${JSON.stringify(string)} doesn't end with suffix ${JSON.stringify(oldSuffix)}; this is a bug`);return string.slice(0,-oldSuffix.length)+newSuffix}function removePrefix(string,oldPrefix){return replacePrefix(string,oldPrefix,"")}function removeSuffix(string,oldSuffix){return replaceSuffix(string,oldSuffix,"")}function maximumOverlap(string1,string2){return string2.slice(0,((a,b)=>{let startA=0,endB=(a.length>b.length&&(startA=a.length-b.length),b.length),map=(a.length<b.length&&(endB=a.length),Array(endB)),k=0;map[0]=0;for(let j=1;j<endB;j++){for(b[j]==b[k]?map[j]=map[k]:map[j]=k;0<k&&b[j]!=b[k];)k=map[k];b[j]==b[k]&&k++}k=0;for(let i=startA;i<a.length;i++){for(;0<k&&a[i]!=b[k];)k=map[k];a[i]==b[k]&&k++}return k})(string1,string2))}function segment(string,segmenter){var segmentObj,parts=[];for(segmentObj of Array.from(segmenter.segment(string))){var segment=segmentObj.segment;parts.length&&/\s/.test(parts[parts.length-1])&&/\s/.test(segment)?parts[parts.length-1]+=segment:parts.push(segment)}return parts}function trailingWs(string,segmenter){if(segmenter)return leadingAndTrailingWs(string,segmenter)[1];let i;for(i=string.length-1;0<=i&&string[i].match(/\s/);i--);return string.substring(i+1)}function leadingWs(string,segmenter){return segmenter?leadingAndTrailingWs(string,segmenter)[0]:(segmenter=string.match(/^\s*/))?segmenter[0]:""}function leadingAndTrailingWs(string,segmenter){if(!segmenter)return[leadingWs(string),trailingWs(string)];if("word"!=segmenter.resolvedOptions().granularity)throw new Error('The segmenter passed must have a granularity of "word"');string=segment(string,segmenter),segmenter=string[0],string=string[string.length-1];return[/\s/.test(segmenter)?segmenter:"",/\s/.test(string)?string:""]}let extendedWordChars="a-zA-Z0-9_\\u{AD}\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2C6}\\u{2C8}-\\u{2D7}\\u{2DE}-\\u{2FF}\\u{1E00}-\\u{1EFF}",tokenizeIncludingWhitespace=new RegExp(`[${extendedWordChars}]+|\\s+|[^${extendedWordChars}]`,"ug");class WordDiff extends Diff{equals(left,right,options){return options.ignoreCase&&(left=left.toLowerCase(),right=right.toLowerCase()),left.trim()===right.trim()}tokenize(value,options={}){let parts;if(options.intlSegmenter){options=options.intlSegmenter;if("word"!=options.resolvedOptions().granularity)throw new Error('The segmenter passed must have a granularity of "word"');parts=segment(value,options)}else parts=value.match(tokenizeIncludingWhitespace)||[];let tokens=[],prevPart=null;return parts.forEach(part=>{/\s/.test(part)?null==prevPart?tokens.push(part):tokens.push(tokens.pop()+part):null!=prevPart&&/\s/.test(prevPart)?tokens[tokens.length-1]==prevPart?tokens.push(tokens.pop()+part):tokens.push(prevPart+part):tokens.push(part),prevPart=part}),tokens}join(tokens){return tokens.map((token,i)=>0==i?token:token.replace(/^\s+/,"")).join("")}postProcess(changes,options){if(changes&&!options.oneChangePerToken){let lastKeep=null,insertion=null,deletion=null;changes.forEach(change=>{change.added?insertion=change:deletion=change.removed?change:((insertion||deletion)&&dedupeWhitespaceInChangeObjects(lastKeep,deletion,insertion,change,options.intlSegmenter),lastKeep=change,insertion=null)}),(insertion||deletion)&&dedupeWhitespaceInChangeObjects(lastKeep,deletion,insertion,null,options.intlSegmenter)}return changes}}let wordDiff=new WordDiff;function dedupeWhitespaceInChangeObjects(startKeep,deletion,insertion,endKeep,segmenter){if(deletion&&insertion){var[oldWsPrefix,oldWsSuffix]=leadingAndTrailingWs(deletion.value,segmenter),[newWsPrefix,newWsSuffix]=leadingAndTrailingWs(insertion.value,segmenter);startKeep&&(oldWsPrefix=longestCommonPrefix(oldWsPrefix,newWsPrefix),startKeep.value=replaceSuffix(startKeep.value,newWsPrefix,oldWsPrefix),deletion.value=removePrefix(deletion.value,oldWsPrefix),insertion.value=removePrefix(insertion.value,oldWsPrefix)),endKeep&&(newWsPrefix=longestCommonSuffix(oldWsSuffix,newWsSuffix),endKeep.value=replacePrefix(endKeep.value,newWsSuffix,newWsPrefix),deletion.value=removeSuffix(deletion.value,newWsPrefix),insertion.value=removeSuffix(insertion.value,newWsPrefix))}else if(insertion){if(startKeep&&(oldWsPrefix=leadingWs(insertion.value,segmenter),insertion.value=insertion.value.substring(oldWsPrefix.length)),endKeep){let ws=leadingWs(endKeep.value,segmenter);endKeep.value=endKeep.value.substring(ws.length)}}else if(startKeep&&endKeep){var oldWsSuffix=leadingWs(endKeep.value,segmenter),[newWsSuffix,newWsPrefix]=leadingAndTrailingWs(deletion.value,segmenter),insertion=longestCommonPrefix(oldWsSuffix,newWsSuffix),oldWsPrefix=(deletion.value=removePrefix(deletion.value,insertion),longestCommonSuffix(removePrefix(oldWsSuffix,insertion),newWsPrefix));deletion.value=removeSuffix(deletion.value,oldWsPrefix),endKeep.value=replacePrefix(endKeep.value,oldWsSuffix,oldWsPrefix),startKeep.value=replaceSuffix(startKeep.value,oldWsSuffix,oldWsSuffix.slice(0,oldWsSuffix.length-oldWsPrefix.length))}else if(endKeep){newWsSuffix=leadingWs(endKeep.value,segmenter),insertion=maximumOverlap(trailingWs(deletion.value,segmenter),newWsSuffix);deletion.value=removeSuffix(deletion.value,insertion)}else if(startKeep){let overlap=maximumOverlap(trailingWs(startKeep.value,segmenter),leadingWs(deletion.value,segmenter));deletion.value=removePrefix(deletion.value,overlap)}}class WordsWithSpaceDiff extends Diff{tokenize(value){var regex=new RegExp(`(\\r?\\n)|[${extendedWordChars}]+|[^\\S\\n\\r]+|[^${extendedWordChars}]`,"ug");return value.match(regex)||[]}}let wordsWithSpaceDiff=new WordsWithSpaceDiff;function diffWordsWithSpace(oldStr,newStr,options){return wordsWithSpaceDiff.diff(oldStr,newStr,options)}class LineDiff extends Diff{constructor(){super(...arguments),this.tokenize=tokenize}equals(left,right,options){return options.ignoreWhitespace?(options.newlineIsToken&&left.includes("\n")||(left=left.trim()),options.newlineIsToken&&right.includes("\n")||(right=right.trim())):options.ignoreNewlineAtEof&&!options.newlineIsToken&&(left.endsWith("\n")&&(left=left.slice(0,-1)),right.endsWith("\n"))&&(right=right.slice(0,-1)),super.equals(left,right,options)}}let lineDiff=new LineDiff;function diffLines(oldStr,newStr,options){return lineDiff.diff(oldStr,newStr,options)}function tokenize(value,options){var retLines=[],linesAndNewlines=(value=options.stripTrailingCr?value.replace(/\r\n/g,"\n"):value).split(/(\n|\r\n)/);linesAndNewlines[linesAndNewlines.length-1]||linesAndNewlines.pop();for(let i=0;i<linesAndNewlines.length;i++){var line=linesAndNewlines[i];i%2&&!options.newlineIsToken?retLines[retLines.length-1]+=line:retLines.push(line)}return retLines}class SentenceDiff extends Diff{tokenize(value){var _a,char,result=[];let tokenStartI=0;for(let i=0;i<value.length;i++){if(i==value.length-1){result.push(value.slice(tokenStartI));break}if(("."==(char=value[i])||"!"==char||"?"==char)&&value[i+1].match(/\s/)){for(result.push(value.slice(tokenStartI,i+1)),i=tokenStartI=i+1;null!=(_a=value[i+1])&&_a.match(/\s/);)i++;result.push(value.slice(tokenStartI,i+1)),tokenStartI=i+1}}return result}}let sentenceDiff=new SentenceDiff;class CssDiff extends Diff{tokenize(value){return value.split(/([{}:;,]|\s+)/)}}let cssDiff=new CssDiff;class JsonDiff extends Diff{constructor(){super(...arguments),this.tokenize=tokenize}get useLongestToken(){return!0}castInput(value,options){let{undefinedReplacement,stringifyReplacer=(k,v)=>void 0===v?undefinedReplacement:v}=options;return"string"==typeof value?value:JSON.stringify(canonicalize(value,null,null,stringifyReplacer),null,"  ")}equals(left,right,options){return super.equals(left.replace(/,([\r\n])/g,"$1"),right.replace(/,([\r\n])/g,"$1"),options)}}let jsonDiff=new JsonDiff;function canonicalize(obj,stack,replacementStack,replacer,key){stack=stack||[],replacementStack=replacementStack||[],replacer&&(obj=replacer(void 0===key?"":key,obj));let i;for(i=0;i<stack.length;i+=1)if(stack[i]===obj)return replacementStack[i];let canonicalizedObj;if("[object Array]"===Object.prototype.toString.call(obj)){for(stack.push(obj),canonicalizedObj=new Array(obj.length),replacementStack.push(canonicalizedObj),i=0;i<obj.length;i+=1)canonicalizedObj[i]=canonicalize(obj[i],stack,replacementStack,replacer,String(i));stack.pop(),replacementStack.pop()}else if("object"==typeof(obj=obj&&obj.toJSON?obj.toJSON():obj)&&null!==obj){stack.push(obj),canonicalizedObj={},replacementStack.push(canonicalizedObj);var sortedKeys=[];let key;for(key in obj)Object.prototype.hasOwnProperty.call(obj,key)&&sortedKeys.push(key);for(sortedKeys.sort(),i=0;i<sortedKeys.length;i+=1)key=sortedKeys[i],canonicalizedObj[key]=canonicalize(obj[key],stack,replacementStack,replacer,key);stack.pop(),replacementStack.pop()}else canonicalizedObj=obj;return canonicalizedObj}class ArrayDiff extends Diff{tokenize(value){return value.slice()}join(value){return value}removeEmpty(value){return value}}let arrayDiff=new ArrayDiff;function parsePatch(uniDiff){let diffstr=uniDiff.split(/\n/),list=[],i=0;function isGitDiffHeader(line){return/^diff --git /.test(line)}function isDiffHeader(line){return isGitDiffHeader(line)||/^Index:\s/.test(line)||/^diff(?: -r \w+)+\s/.test(line)}function isFileHeader(line){return/^(---|\+\+\+)\s/.test(line)}function parseIndex(){var _a,index={hunks:[]};list.push(index);let seenDiffHeader=!1;for(;i<diffstr.length;){var line=diffstr[i];if(isFileHeader(line)||/^@@\s/.test(line))break;if(isGitDiffHeader(line)){if(seenDiffHeader)return;seenDiffHeader=!0,index.isGit=!0;var paths=(line=>{var newPath,rest=line.substring("diff --git ".length);if(rest.startsWith('"')){line=parseQuotedFileName(rest);if(null===line)return null;var afterOld=rest.substring(line.rawLength+1);let newFileName;if(afterOld.startsWith('"')){var newPath=parseQuotedFileName(afterOld);if(null===newPath)return null;newFileName=newPath.fileName}else newFileName=afterOld;return{oldFileName:line.fileName,newFileName:newFileName}}if(0<(afterOld=rest.indexOf('"')))return line=rest.substring(0,afterOld-1),null===(newPath=parseQuotedFileName(rest.substring(afterOld)))?null:{oldFileName:line,newFileName:newPath.fileName};if(rest.startsWith("a/")){var splits=[];let idx=0;for(;;){if(-1===(idx=rest.indexOf(" b/",idx+1)))break;splits.push(idx)}if(0<splits.length)return line=splits[Math.floor(splits.length/2)],{oldFileName:rest.substring(0,line),newFileName:rest.substring(line+1)}}return null})(line);for(paths&&(index.oldFileName=paths.oldFileName,index.newFileName=paths.newFileName),i++;i<diffstr.length;){var extLine=diffstr[i];if(isFileHeader(extLine)||/^@@\s/.test(extLine)||isDiffHeader(extLine))break;var renameFromMatch=/^rename from (.*)/.exec(extLine),renameFromMatch=(renameFromMatch&&(index.oldFileName="a/"+unquoteIfQuoted(renameFromMatch[1]),index.isRename=!0),/^rename to (.*)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.newFileName="b/"+unquoteIfQuoted(renameFromMatch[1]),index.isRename=!0),/^copy from (.*)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.oldFileName="a/"+unquoteIfQuoted(renameFromMatch[1]),index.isCopy=!0),/^copy to (.*)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.newFileName="b/"+unquoteIfQuoted(renameFromMatch[1]),index.isCopy=!0),/^new file mode (\d+)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.isCreate=!0,index.newMode=renameFromMatch[1]),/^deleted file mode (\d+)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.isDelete=!0,index.oldMode=renameFromMatch[1]),/^old mode (\d+)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.oldMode=renameFromMatch[1]),/^new mode (\d+)/.exec(extLine));renameFromMatch&&(index.newMode=renameFromMatch[1]),/^Binary files /.test(extLine)&&(index.isBinary=!0),i++}}else{if(isDiffHeader(line)){if(seenDiffHeader)return;seenDiffHeader=!0;paths=/^(?:Index:|diff(?: -r \w+)+)\s+/.exec(line);paths&&(index.index=line.substring(paths[0].length).trim())}i++}}if(parseFileHeader(index),parseFileHeader(index),void 0===index.oldFileName!=(void 0===index.newFileName))throw new Error("Missing "+(void 0!==index.oldFileName?'"+++ ..."':'"--- ..."')+" file header for "+(null!=(_a=index.oldFileName)?_a:index.newFileName));for(;i<diffstr.length;){let line=diffstr[i];if(isDiffHeader(line)||isFileHeader(line)||/^===================================================================/.test(line))break;/^@@\s/.test(line)?index.hunks.push((()=>{var chunkHeaderIndex=i,chunkHeaderLine=diffstr[i++],hunk={oldStart:+(chunkHeaderLine=chunkHeaderLine.split(/@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/))[1],oldLines:void 0===chunkHeaderLine[2]?1:+chunkHeaderLine[2],newStart:+chunkHeaderLine[3],newLines:void 0===chunkHeaderLine[4]?1:+chunkHeaderLine[4],lines:[]};0===hunk.oldLines&&(hunk.oldStart+=1),0===hunk.newLines&&(hunk.newStart+=1);let addCount=0,removeCount=0;for(;i<diffstr.length&&(removeCount<hunk.oldLines||addCount<hunk.newLines||null!=(_a=diffstr[i])&&_a.startsWith("\\"));i++){var _a=0==diffstr[i].length&&i!=diffstr.length-1?" ":diffstr[i][0];if("+"!==_a&&"-"!==_a&&" "!==_a&&"\\"!==_a)throw new Error(`Hunk at line ${chunkHeaderIndex+1} contained invalid line `+diffstr[i]);hunk.lines.push(diffstr[i]),"+"===_a?addCount++:"-"===_a?removeCount++:" "===_a&&(addCount++,removeCount++)}if(addCount||1!==hunk.newLines||(hunk.newLines=0),removeCount||1!==hunk.oldLines||(hunk.oldLines=0),addCount!==hunk.newLines)throw new Error("Added line count did not match for hunk at line "+(chunkHeaderIndex+1));if(removeCount!==hunk.oldLines)throw new Error("Removed line count did not match for hunk at line "+(chunkHeaderIndex+1));if(i<diffstr.length&&diffstr[i]&&/^[+ -]/.test(diffstr[i])&&!isFileHeader(diffstr[i]))throw new Error("Hunk at line "+(chunkHeaderIndex+1)+" has more lines than expected (expected "+hunk.oldLines+" old lines and "+hunk.newLines+" new lines)");return hunk})()):i++}}function unquoteIfQuoted(s){if(s.startsWith('"')){var parsed=parseQuotedFileName(s);if(parsed)return parsed.fileName}return s}function parseQuotedFileName(s){if(s.startsWith('"')){let result="",j=1;for(;j<s.length;){if('"'===s[j])return{fileName:result,rawLength:j+1};if("\\"===s[j]&&j+1<s.length)switch(s[++j]){case"a":result+="";break;case"b":result+="\b";break;case"f":result+="\f";break;case"n":result+="\n";break;case"r":result+="\r";break;case"t":result+="\t";break;case"v":result+="\v";break;case"\\":result+="\\";break;case'"':result+='"';break;case"0":case"1":case"2":case"3":case"4":case"5":case"6":case"7":if(j+2>=s.length||s[j+1]<"0"||"7"<s[j+1]||s[j+2]<"0"||"7"<s[j+2])return null;var bytes=[parseInt(s.substring(j,j+3),8)];for(j+=3;"\\"===s[j]&&"0"<=s[j+1]&&s[j+1]<="7";){if(j+3>=s.length||s[j+2]<"0"||"7"<s[j+2]||s[j+3]<"0"||"7"<s[j+3])return null;bytes.push(parseInt(s.substring(j+1,j+4),8)),j+=4}result+=new TextDecoder("utf-8").decode(new Uint8Array(bytes));continue;default:return null}else result+=s[j];j++}}return null}function parseFileHeader(index){var fileHeaderMatch=/^(---|\+\+\+)\s+/.exec(diffstr[i]);if(fileHeaderMatch){var fileHeaderMatch=fileHeaderMatch[1],data=diffstr[i].substring(3).trim().split("\t",2),header=(data[1]||"").trim();let fileName=data[0];fileName=fileName.startsWith('"')?unquoteIfQuoted(fileName):fileName.replace(/\\\\/g,"\\"),"---"===fileHeaderMatch?(index.oldFileName=fileName,index.oldHeader=header):(index.newFileName=fileName,index.newHeader=header),i++}}for(;i<diffstr.length;)parseIndex();return list}function applyPatch(source,patch,options={}){let patches;if(1<(patches="string"==typeof patch?parsePatch(patch):Array.isArray(patch)?patch:[patch]).length)throw new Error("applyPatch only works with a single input.");return((source,patch,options={})=>{!options.autoConvertLineEndings&&null!=options.autoConvertLineEndings||((string=>string.includes("\r\n")&&!string.startsWith("\n")&&!string.match(/[^\r]\n/))(source)&&(patch=>!(patch=Array.isArray(patch)?patch:[patch]).some(index=>index.hunks.some(hunk=>hunk.lines.some(line=>!line.startsWith("\\")&&line.endsWith("\r")))))(patch)?patch=function unixToWin(patch){return Array.isArray(patch)?patch.map(p=>unixToWin(p)):Object.assign(Object.assign({},patch),{hunks:patch.hunks.map(hunk=>Object.assign(Object.assign({},hunk),{lines:hunk.lines.map((line,i)=>line.startsWith("\\")||line.endsWith("\r")||null!=(i=hunk.lines[i+1])&&i.startsWith("\\")?line:line+"\r")}))})}(patch):(string=>!string.includes("\r\n")&&string.includes("\n"))(source)&&(patch=>(patch=Array.isArray(patch)?patch:[patch]).some(index=>index.hunks.some(hunk=>hunk.lines.some(line=>line.endsWith("\r"))))&&patch.every(index=>index.hunks.every(hunk=>hunk.lines.every((line,i)=>line.startsWith("\\")||line.endsWith("\r")||(null==(line=hunk.lines[i+1])?void 0:line.startsWith("\\"))))))(patch)&&(patch=function winToUnix(patch){return Array.isArray(patch)?patch.map(p=>winToUnix(p)):Object.assign(Object.assign({},patch),{hunks:patch.hunks.map(hunk=>Object.assign(Object.assign({},hunk),{lines:hunk.lines.map(line=>line.endsWith("\r")?line.substring(0,line.length-1):line)}))})}(patch)));let lines=source.split("\n"),hunks=patch.hunks,compareLine=options.compareLine||((lineNumber,line,operation,patchContent)=>line===patchContent),fuzzFactor=options.fuzzFactor||0,minLine=0;if(fuzzFactor<0||!Number.isInteger(fuzzFactor))throw new Error("fuzzFactor must be a non-negative integer");if(!hunks.length)return source;let prevLine="",removeEOFNL=!1,addEOFNL=!1;for(let i=0;i<hunks[hunks.length-1].lines.length;i++){var line=hunks[hunks.length-1].lines[i];"\\"==line[0]&&("+"==prevLine[0]?removeEOFNL=!0:"-"==prevLine[0]&&(addEOFNL=!0)),prevLine=line}if(removeEOFNL){if(addEOFNL){if(!fuzzFactor&&""==lines[lines.length-1])return!1}else if(""==lines[lines.length-1])lines.pop();else if(!fuzzFactor)return!1}else if(addEOFNL)if(""!=lines[lines.length-1])lines.push("");else if(!fuzzFactor)return!1;let resultLines=[],prevHunkOffset=0;for(let i=0;i<hunks.length;i++){var hunk=hunks[i];let hunkResult;var maxLine=lines.length-hunk.oldLines+fuzzFactor;let toPos;for(let maxErrors=0;maxErrors<=fuzzFactor;maxErrors++){for(var iterator=((start,minLine,maxLine)=>{let wantForward=!0,backwardExhausted=!1,forwardExhausted=!1,localOffset=1;return function iterator(){if(wantForward&&!forwardExhausted){if(backwardExhausted?localOffset++:wantForward=!1,start+localOffset<=maxLine)return start+localOffset;forwardExhausted=!0}if(!backwardExhausted)return forwardExhausted||(wantForward=!0),minLine<=start-localOffset?start-localOffset++:(backwardExhausted=!0,iterator())}})(toPos=hunk.oldStart+prevHunkOffset-1,minLine,maxLine);void 0!==toPos&&!(hunkResult=function applyHunk(hunkLines,toPos,maxErrors,hunkLinesI=0,lastContextLineMatched=!0,patchedLines=[],patchedLinesLength=0){let nConsecutiveOldContextLines=0,nextContextLineMustMatch=!1;for(;hunkLinesI<hunkLines.length;hunkLinesI++){var operation=0<(hunkLine=hunkLines[hunkLinesI]).length?hunkLine[0]:" ",hunkLine=0<hunkLine.length?hunkLine.substr(1):hunkLine;if("-"===operation){if(!compareLine(toPos+1,lines[toPos],operation,hunkLine))return maxErrors&&null!=lines[toPos]?(patchedLines[patchedLinesLength]=lines[toPos],applyHunk(hunkLines,toPos+1,maxErrors-1,hunkLinesI,!1,patchedLines,patchedLinesLength+1)):null;toPos++,nConsecutiveOldContextLines=0}if("+"===operation){if(!lastContextLineMatched)return null;patchedLines[patchedLinesLength]=hunkLine,patchedLinesLength++,nConsecutiveOldContextLines=0,nextContextLineMustMatch=!0}if(" "===operation){if(nConsecutiveOldContextLines++,patchedLines[patchedLinesLength]=lines[toPos],!compareLine(toPos+1,lines[toPos],operation,hunkLine))return nextContextLineMustMatch||!maxErrors?null:lines[toPos]&&(applyHunk(hunkLines,toPos+1,maxErrors-1,hunkLinesI+1,!1,patchedLines,patchedLinesLength+1)||applyHunk(hunkLines,toPos+1,maxErrors-1,hunkLinesI,!1,patchedLines,patchedLinesLength+1))||applyHunk(hunkLines,toPos,maxErrors-1,hunkLinesI+1,!1,patchedLines,patchedLinesLength);patchedLinesLength++,lastContextLineMatched=!0,nextContextLineMustMatch=!1,toPos++}}return patchedLinesLength-=nConsecutiveOldContextLines,toPos-=nConsecutiveOldContextLines,patchedLines.length=patchedLinesLength,{patchedLines:patchedLines,oldLineLastI:toPos-1}}(hunk.lines,toPos,maxErrors));toPos=iterator());if(hunkResult)break}if(!hunkResult)return!1;for(let i=minLine;i<toPos;i++)resultLines.push(lines[i]);for(let i=0;i<hunkResult.patchedLines.length;i++){var line=hunkResult.patchedLines[i];resultLines.push(line)}minLine=hunkResult.oldLineLastI+1,prevHunkOffset=toPos+1-hunk.oldStart}for(let i=minLine;i<lines.length;i++)resultLines.push(lines[i]);return resultLines.join("\n")})(source,patches[0],options)}function swapPrefix(fileName){return void 0===fileName||"/dev/null"===fileName?fileName:fileName.startsWith("a/")?"b/"+fileName.slice(2):fileName.startsWith("b/")?"a/"+fileName.slice(2):fileName}function quoteFileNameIfNeeded(s){if(!(s=>{for(let i=0;i<s.length;i++)if(s[i]<" "||"~"<s[i]||'"'===s[i]||"\\"===s[i])return 1})(s))return s;let result='"';var bytes=(new TextEncoder).encode(s);let i=0;for(;i<bytes.length;){var b=bytes[i];result+=7===b?"\\a":8===b?"\\b":9===b?"\\t":10===b?"\\n":11===b?"\\v":12===b?"\\f":13===b?"\\r":34===b?'\\"':92===b?"\\\\":32<=b&&b<=126?String.fromCharCode(b):"\\"+b.toString(8).padStart(3,"0"),i++}return result+='"'}let INCLUDE_HEADERS={includeIndex:!0,includeUnderline:!0,includeFileHeaders:!0};function structuredPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,options){let optionsObj,context=(void 0===(optionsObj=options?"function"==typeof options?{callback:options}:options:{}).context&&(optionsObj.context=4),optionsObj.context);if(optionsObj.newlineIsToken)throw new Error("newlineIsToken may not be used with patch-generation functions, only with diffing functions");if(!optionsObj.callback)return diffLinesResultToPatch(diffLines(oldStr,newStr,optionsObj));{let callback=optionsObj.callback;diffLines(oldStr,newStr,Object.assign(Object.assign({},optionsObj),{callback:diff=>{diff=diffLinesResultToPatch(diff);callback(diff)}}))}function diffLinesResultToPatch(diff){if(diff){diff.push({value:"",lines:[]});var hunks=[];let oldRangeStart=0,newRangeStart=0,curRange=[],oldLine=1,newLine=1;for(let i=0;i<diff.length;i++){var line,current=diff[i],lines=current.lines||(text=>{var hasTrailingNl=text.endsWith("\n"),text=text.split("\n").map(line=>line+"\n");return hasTrailingNl?text.pop():text.push(text.pop().slice(0,-1)),text})(current.value);if(current.lines=lines,current.added||current.removed){oldRangeStart||(prev=diff[i-1],oldRangeStart=oldLine,newRangeStart=newLine,prev&&(curRange=0<context?contextLines(prev.lines.slice(-context)):[],oldRangeStart-=curRange.length,newRangeStart-=curRange.length));for(line of lines)curRange.push((current.added?"+":"-")+line);current.added?newLine+=lines.length:oldLine+=lines.length}else{if(oldRangeStart)if(lines.length<=2*context&&i<diff.length-2)for(let line of contextLines(lines))curRange.push(line);else{var prev=Math.min(lines.length,context);for(let line of contextLines(lines.slice(0,prev)))curRange.push(line);var hunk={oldStart:oldRangeStart,oldLines:oldLine-oldRangeStart+prev,newStart:newRangeStart,newLines:newLine-newRangeStart+prev,lines:curRange};hunks.push(hunk),oldRangeStart=0,newRangeStart=0,curRange=[]}oldLine+=lines.length,newLine+=lines.length}}for(let hunk of hunks)for(let i=0;i<hunk.lines.length;i++)hunk.lines[i].endsWith("\n")?hunk.lines[i]=hunk.lines[i].slice(0,-1):(hunk.lines.splice(i+1,0,"\\ No newline at end of file"),i++);return{oldFileName:oldFileName,newFileName:newFileName,oldHeader:oldHeader,newHeader:newHeader,hunks:hunks};function contextLines(lines){return lines.map(function(entry){return" "+entry})}}}}function formatPatch(patch,headerOptions){if(headerOptions=headerOptions||INCLUDE_HEADERS,Array.isArray(patch)){if(1<patch.length&&!headerOptions.includeFileHeaders&&!patch.every(p=>p.isGit))throw new Error("Cannot omit file headers on a multi-file patch. (The result would be unparseable; how would a tool trying to apply the patch know which changes are to which file?)");return patch.map(p=>formatPatch(p,headerOptions)).join("\n")}var ret=[];if(patch.isGit){if(headerOptions=INCLUDE_HEADERS,!patch.oldFileName)throw new Error("oldFileName must be specified for Git patches");if(!patch.newFileName)throw new Error("newFileName must be specified for Git patches");let gitOldName=patch.oldFileName,gitNewName=patch.newFileName;patch.isCreate&&"/dev/null"===gitOldName?gitOldName=gitNewName.replace(/^b\//,"a/"):patch.isDelete&&"/dev/null"===gitNewName&&(gitNewName=gitOldName.replace(/^a\//,"b/")),ret.push("diff --git "+quoteFileNameIfNeeded(gitOldName)+" "+quoteFileNameIfNeeded(gitNewName)),patch.isDelete&&ret.push("deleted file mode "+(null!=(_a=patch.oldMode)?_a:"100644")),patch.isCreate&&ret.push("new file mode "+(null!=(_a=patch.newMode)?_a:"100644")),patch.oldMode&&patch.newMode&&!patch.isDelete&&!patch.isCreate&&(ret.push("old mode "+patch.oldMode),ret.push("new mode "+patch.newMode)),patch.isRename&&(ret.push("rename from "+quoteFileNameIfNeeded((null!=(_a=patch.oldFileName)?_a:"").replace(/^a\//,""))),ret.push("rename to "+quoteFileNameIfNeeded((null!=(_a=patch.newFileName)?_a:"").replace(/^b\//,"")))),patch.isCopy&&(ret.push("copy from "+quoteFileNameIfNeeded((null!=(_a=patch.oldFileName)?_a:"").replace(/^a\//,""))),ret.push("copy to "+quoteFileNameIfNeeded((null!=(_a=patch.newFileName)?_a:"").replace(/^b\//,""))))}else headerOptions.includeIndex&&patch.oldFileName==patch.newFileName&&void 0!==patch.oldFileName&&ret.push("Index: "+patch.oldFileName),headerOptions.includeUnderline&&ret.push("===================================================================");var _a=0<patch.hunks.length;!headerOptions.includeFileHeaders||void 0===patch.oldFileName||void 0===patch.newFileName||patch.isGit&&!_a||(ret.push("--- "+quoteFileNameIfNeeded(patch.oldFileName)+(patch.oldHeader?"\t"+patch.oldHeader:"")),ret.push("+++ "+quoteFileNameIfNeeded(patch.newFileName)+(patch.newHeader?"\t"+patch.newHeader:"")));for(let i=0;i<patch.hunks.length;i++){var line,hunk=patch.hunks[i],oldStart=0===hunk.oldLines?hunk.oldStart-1:hunk.oldStart,newStart=0===hunk.newLines?hunk.newStart-1:hunk.newStart;ret.push("@@ -"+oldStart+","+hunk.oldLines+" +"+newStart+","+hunk.newLines+" @@");for(line of hunk.lines)ret.push(line)}return ret.join("\n")+"\n"}function createTwoFilesPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,options){if(null!=(options="function"==typeof options?{callback:options}:options)&&options.callback){let callback=options.callback;structuredPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,Object.assign(Object.assign({},options),{callback:patchObj=>{patchObj?callback(formatPatch(patchObj,options.headerOptions)):callback(void 0)}}))}else{oldFileName=structuredPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,options);if(oldFileName)return formatPatch(oldFileName,null==options?void 0:options.headerOptions)}}exports.Diff=Diff,exports.FILE_HEADERS_ONLY={includeIndex:!1,includeUnderline:!1,includeFileHeaders:!0},exports.INCLUDE_HEADERS=INCLUDE_HEADERS,exports.OMIT_HEADERS={includeIndex:!1,includeUnderline:!1,includeFileHeaders:!1},exports.applyPatch=applyPatch,exports.applyPatches=function(uniDiff,options){let spDiff="string"==typeof uniDiff?parsePatch(uniDiff):uniDiff,currentIndex=0;!function processIndex(){let index=spDiff[currentIndex++];if(!index)return options.complete();options.loadFile(index,function(err,data){if(err)return options.complete(err);err=applyPatch(data,index,options),options.patched(index,err,function(err){if(err)return options.complete(err);processIndex()})})}()},exports.arrayDiff=arrayDiff,exports.canonicalize=canonicalize,exports.characterDiff=characterDiff,exports.convertChangesToDMP=function(changes){var ret=[];let change,operation;for(let i=0;i<changes.length;i++)change=changes[i],operation=change.added?1:change.removed?-1:0,ret.push([operation,change.value]);return ret},exports.convertChangesToXML=function(changes){var ret=[];for(let i=0;i<changes.length;i++){var change=changes[i];change.added?ret.push("<ins>"):change.removed&&ret.push("<del>"),ret.push((s=>{let n=s;return n=(n=(n=(n=n.replace(/&/g,"&amp;")).replace(/</g,"&lt;")).replace(/>/g,"&gt;")).replace(/"/g,"&quot;")})(change.value)),change.added?ret.push("</ins>"):change.removed&&ret.push("</del>")}return ret.join("")},exports.createPatch=function(fileName,oldStr,newStr,oldHeader,newHeader,options){return createTwoFilesPatch(fileName,fileName,oldStr,newStr,oldHeader,newHeader,options)},exports.createTwoFilesPatch=createTwoFilesPatch,exports.cssDiff=cssDiff,exports.diffArrays=function(oldArr,newArr,options){return arrayDiff.diff(oldArr,newArr,options)},exports.diffChars=function(oldStr,newStr,options){return characterDiff.diff(oldStr,newStr,options)},exports.diffCss=function(oldStr,newStr,options){return cssDiff.diff(oldStr,newStr,options)},exports.diffJson=function(oldStr,newStr,options){return jsonDiff.diff(oldStr,newStr,options)},exports.diffLines=diffLines,exports.diffSentences=function(oldStr,newStr,options){return sentenceDiff.diff(oldStr,newStr,options)},exports.diffTrimmedLines=function(oldStr,newStr,options){return options=((options,defaults)=>{if("function"==typeof options)defaults.callback=options;else if(options)for(var name in options)Object.prototype.hasOwnProperty.call(options,name)&&(defaults[name]=options[name]);return defaults})(options,{ignoreWhitespace:!0}),lineDiff.diff(oldStr,newStr,options)},exports.diffWords=function(oldStr,newStr,options){return null==(null==options?void 0:options.ignoreWhitespace)||options.ignoreWhitespace?wordDiff.diff(oldStr,newStr,options):diffWordsWithSpace(oldStr,newStr,options)},exports.diffWordsWithSpace=diffWordsWithSpace,exports.formatPatch=formatPatch,exports.jsonDiff=jsonDiff,exports.lineDiff=lineDiff,exports.parsePatch=parsePatch,exports.reversePatch=function reversePatch(structuredPatch){var reversed;return Array.isArray(structuredPatch)?structuredPatch.map(patch=>reversePatch(patch)).reverse():(reversed=Object.assign(Object.assign({},structuredPatch),{oldFileName:structuredPatch.isGit?swapPrefix(structuredPatch.newFileName):structuredPatch.newFileName,oldHeader:structuredPatch.newHeader,newFileName:structuredPatch.isGit?swapPrefix(structuredPatch.oldFileName):structuredPatch.oldFileName,newHeader:structuredPatch.oldHeader,oldMode:structuredPatch.newMode,newMode:structuredPatch.oldMode,isCreate:structuredPatch.isDelete,isDelete:structuredPatch.isCreate,hunks:structuredPatch.hunks.map(hunk=>({oldLines:hunk.newLines,oldStart:hunk.newStart,newLines:hunk.oldLines,newStart:hunk.oldStart,lines:hunk.lines.map(l=>l.startsWith("-")?"+"+l.slice(1):l.startsWith("+")?"-"+l.slice(1):l)}))}),structuredPatch.isCopy&&(reversed.newFileName="/dev/null",reversed.newHeader=void 0,reversed.isDelete=!0,delete reversed.isCreate,delete reversed.isCopy,delete reversed.isRename,reversed.hunks=[]),reversed)},exports.sentenceDiff=sentenceDiff,exports.structuredPatch=structuredPatch,exports.wordDiff=wordDiff,exports.wordsWithSpaceDiff=wordsWithSpaceDiff});
+// @redline-src-end vendor/diff.js
 </script>
+
+<!-- engine core - canonical copy: src/redline-core.js (tools/check-drift.sh
+     fails the build if this inlined copy drifts from src/) -->
 <script>
-// redline-anywhere — v0 demo engine + overlay (single-file, no build step)
+// @redline-src-begin redline-core.js
+// redline-anywhere — engine core (store-agnostic, no build step)
 //
-// page-freeze model: the sample article's initial HTML is frozen as the
-// "original"; the article becomes contenteditable and the diff between the
-// frozen original and the live edited copy IS the annotation, rendered
-// just-in-time with the vendored jsdiff above.
+// page-freeze model: a chosen content container's initial HTML is frozen as
+// the "original"; the container becomes contenteditable and the diff between
+// the frozen original and the live edited copy IS the annotation, rendered
+// just-in-time with jsdiff (global `Diff`, vendored in vendor/diff.js).
 //
 // modules (all under window.Redline):
 //   Redline.granularity — smart diff pipeline: word-anchor -> run-merge -> char-refine
 //   Redline.anchors     — quote+context comment anchors with fuzzy re-anchor
 //   Redline.core        — caret map, debounce/IME reducer, undo stack,
-//                         attribution compose, block pairing, render engine
-//   Redline.store       — localStorage snapshot chain + comments + export/import
-//   Redline.overlay     — shadow-DOM toolbar / rail / popovers bootstrap
+//                         attribution compose, block pairing, render engine,
+//                         pluggable pref store (author + granularity + ui prefs)
+//   Redline.doc         — .redline.json export/validate (schema only; the
+//                         chain/comments store itself is an injected adapter)
 (() => {
   "use strict";
   if (typeof Diff === "undefined") {
-    console.error("[redline] inlined jsdiff missing");
+    console.error("[redline] jsdiff missing (load vendor/diff.js first)");
     return;
   }
+  if (window.Redline) return;   // idempotent: never redefine a live engine
 
   // =========================================================================
   // Redline.granularity — smart display granularity (pure pipeline over jsdiff)
@@ -553,11 +562,23 @@ it sooner."</b></p>
     const SIM_THRESHOLD = 0.35; // word-jaccard: below this a block pair is "wildly dissimilar"
     const WINDOW = 2;           // block-pairing realign lookahead
     const DEBOUNCE_MS = 400;    // live re-diff debounce
-    const NS = "redline.anywhere.demo.";
 
     const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
     const nowSec = () => Math.floor(Date.now() / 1000);
+
+    // ---- pref store: author / granularity / ui toggles ----
+    // default adapter = page localStorage (the demo); shells with their own
+    // persistence (the extension uses chrome.storage) install a synchronous
+    // in-memory cache with write-through via setPrefStore BEFORE mounting.
+    const PREF_NS = "redline.anywhere.";
+    let prefStore = {
+      get: (k) => { try { return localStorage.getItem(PREF_NS + k); } catch { return null; } },
+      set: (k, v) => { try { localStorage.setItem(PREF_NS + k, v); } catch { /* ignore */ } },
+    };
+    const setPrefStore = (s) => { prefStore = s; };
+    const prefGet = (k) => prefStore.get(k);
+    const prefSet = (k, v) => prefStore.set(k, v);
 
     // ---- authors: normalization, hues, identity ----
     const AUTHOR_COLORS = {};   // ins hues (del stays the red)
@@ -573,19 +594,22 @@ it sooner."</b></p>
       if (!AUTHOR_COLORS[a]) AUTHOR_COLORS[a] = PALETTE[paletteNext++ % PALETTE.length];
       return AUTHOR_COLORS[a];
     };
-    const currentAuthor = () =>
-      normAuthor(localStorage.getItem(NS + "author") || "you");
-    const setAuthor = (a) => localStorage.setItem(NS + "author", normAuthor(a));
+    const currentAuthor = () => normAuthor(prefGet("author") || "you");
+    const setAuthor = (a) => prefSet("author", normAuthor(a));
 
     // per-author ins hues, injected into the LIGHT DOM head (the redline spans
-    // live inside the article, outside the shadow root)
-    const styleEl = document.createElement("style");
-    document.head.appendChild(styleEl);
+    // live inside the content container, outside the shadow root)
+    let styleEl = null;
     const knownAuthors = new Set();
     const ensureAuthorStyles = (authorList) => {
       let added = false;
       for (const a of authorList) if (!knownAuthors.has(a)) { knownAuthors.add(a); added = true; }
       if (!added) return;
+      if (!styleEl) {
+        styleEl = document.createElement("style");
+        styleEl.setAttribute("data-rl-authors", "1");
+        document.head.appendChild(styleEl);
+      }
       styleEl.textContent = [...knownAuthors].map((a) => {
         const c = authorColor(a);
         return `ins.rl[data-a="${a}"]{color:${c};text-decoration-color:${c};}`;
@@ -940,9 +964,10 @@ it sooner."</b></p>
 
     const GRANULARITIES = ["smart", "words", "chars"];
     const loadGranularity = () => {
-      const g = localStorage.getItem(NS + "granularity");
+      const g = prefGet("granularity");
       return GRANULARITIES.includes(g) ? g : "smart";
     };
+    const saveGranularity = (g) => prefSet("granularity", g);
 
     // ---- render engine (shared by edit + review modes) ----
     // opts: { pc, oBlocks, editable, getChip, onCounts, granularity }
@@ -1182,82 +1207,97 @@ it sooner."</b></p>
     };
 
     return {
-      BLOCK_SEL, DEBOUNCE_MS, NS,
+      BLOCK_SEL, DEBOUNCE_MS,
       esc, escAttr, nowSec, fmtTs,
+      setPrefStore, prefGet, prefSet,
       normAuthor, currentAuthor, setAuthor, authorColor, ensureAuthorStyles,
       blocksOf, inDel, blockEditedText, pairBlocks,
       captureCaret, restoreCaret,
       initialState, reduce,
       undo: undoStack,
       composeChain, buildAttribution, mapIdx,
-      loadGranularity, createEngine,
+      loadGranularity, saveGranularity, createEngine,
     };
   })();
 
   // =========================================================================
-  // Redline.store — localStorage persistence (demo adapter)
+  // Redline.doc — the .redline.json interchange schema (store-agnostic).
   // snapshot chain: [{ts, author, html}], chain[0] = the frozen original.
   // comments: [{id, author, ts, body, anchor, resolved, replies}].
-  const store = (() => {
-    const NS = core.NS;
-    const CHAIN_KEY = NS + "chain";
-    const COMMENTS_KEY = NS + "comments";
-
-    const loadChain = () => {
-      try {
-        const c = JSON.parse(localStorage.getItem(CHAIN_KEY) || "null");
-        return Array.isArray(c) && c.length ? c : null;
-      } catch { return null; }
-    };
-    const saveChain = (chain) => localStorage.setItem(CHAIN_KEY, JSON.stringify(chain));
-    const loadComments = () => {
-      try {
-        const c = JSON.parse(localStorage.getItem(COMMENTS_KEY) || "null");
-        return Array.isArray(c) ? c : [];
-      } catch { return []; }
-    };
-    const saveComments = (comments) =>
-      localStorage.setItem(COMMENTS_KEY, JSON.stringify(comments));
-    const reset = () => {
-      for (const k of Object.keys(localStorage))
-        if (k.startsWith(NS)) localStorage.removeItem(k);
-    };
-
+  const doc = (() => {
     const exportDoc = (chain, comments) => ({
       format: "redline.json", version: 1,
       exportedAt: core.nowSec(), chain, comments,
     });
-    const validateDoc = (doc) =>
-      doc && doc.format === "redline.json" &&
-      Array.isArray(doc.chain) && doc.chain.length >= 1 &&
-      doc.chain.every((s) => typeof s.html === "string" && typeof s.ts === "number") &&
-      Array.isArray(doc.comments);
-
-    return { CHAIN_KEY, COMMENTS_KEY, loadChain, saveChain, loadComments, saveComments, reset, exportDoc, validateDoc };
+    const validateDoc = (d) =>
+      d && d.format === "redline.json" &&
+      Array.isArray(d.chain) && d.chain.length >= 1 &&
+      d.chain.every((s) => typeof s.html === "string" && typeof s.ts === "number") &&
+      Array.isArray(d.comments);
+    return { exportDoc, validateDoc };
   })();
 
-  window.Redline = { granularity, anchors, core, store, version: "0.1.0" };
+  window.Redline = { granularity, anchors, core, doc, version: "0.2.0" };
+})();
+// @redline-src-end redline-core.js
+</script>
 
-  // =========================================================================
-  // Redline.overlay — the demo bootstrap: shadow-DOM chrome over the article
-  //
-  // shadow-boundary note (the ONE place selection APIs cross it): the article
-  // is LIGHT DOM and every piece of overlay chrome is SHADOW DOM. selection
-  // and caret reads — captureCaret/restoreCaret, caretNow(), selectionInfo()
-  // — all call document.getSelection(), which only reports light-DOM ranges,
-  // i.e. ranges inside the article. nothing inside the shadow root is ever
-  // selected through those APIs; events originating in the shadow root are
-  // recognized via composedPath() and skipped by the article-side handlers.
-  (() => {
-    const RL = core;
-    const RA = anchors;
-    const pc = document.getElementById("doc");
-    if (!pc) { console.error("[redline] article #doc not found"); return; }
+<!-- overlay ui - canonical copy: src/overlay.js -->
+<script>
+// @redline-src-begin overlay.js
+// redline-anywhere — overlay UI (shadow-DOM toolbar / rail / popovers)
+//
+// Redline.overlay.mount(opts) drops the full redline chrome onto a chosen
+// content container. requires redline-core.js (window.Redline) first.
+//
+// opts:
+//   container       — the content element to freeze + edit (required)
+//   store           — {loadChain, saveChain, loadComments, saveComments};
+//                     each may be sync or return a promise (required)
+//   exportName      — basename for the .redline.json download (default "page")
+//   onReset         — optional; shown as a "reset" button when provided
+//   onDataReplaced  — optional; called after a successful import persisted
+//                     (the demo reloads; the extension remounts in place)
+//
+// returns a handle: { unmount, save, isDirty, getCleanHtml, getState }.
+// unmount() saves if dirty, removes every listener/timer/DOM node the mount
+// added, and restores the container's pre-mount HTML.
+//
+// shadow-boundary note (the ONE place selection APIs cross it): the content
+// container is LIGHT DOM and every piece of overlay chrome is SHADOW DOM.
+// selection and caret reads — captureCaret/restoreCaret, caretNow(),
+// selectionInfo() — all call document.getSelection(), which only reports
+// light-DOM ranges, i.e. ranges inside the container. nothing inside the
+// shadow root is ever selected through those APIs; events originating in the
+// shadow root are recognized via composedPath() and skipped by the
+// container-side handlers.
+(() => {
+  "use strict";
+
+  const mount = async (opts) => {
+    const RL = window.Redline.core;
+    const RA = window.Redline.anchors;
+    const RD = window.Redline.doc;
+    const pc = opts.container;
+    if (!pc) { console.error("[redline] overlay: no container"); return null; }
+    const store = opts.store;
+    if (!store) { console.error("[redline] overlay: no store adapter"); return null; }
+
+    // every listener added outside the shadow root goes through listen() so
+    // unmount() can tear the overlay down without a page reload
+    const disposers = [];
+    const listen = (t, ev, fn, o) => {
+      t.addEventListener(ev, fn, o);
+      disposers.push(() => t.removeEventListener(ev, fn, o));
+    };
+    const persist = (p, what) =>
+      Promise.resolve(p).catch((e) => console.warn(`[redline] ${what} failed:`, e));
 
     // ---- page-freeze: capture the pristine original BEFORE any restore ----
     const pristineHtml = pc.innerHTML;
-    let chain = store.loadChain() || [{ ts: RL.nowSec(), author: "original", html: pristineHtml }];
-    let comments = store.loadComments();
+    let chain = (await store.loadChain()) ||
+      [{ ts: RL.nowSec(), author: "original", html: pristineHtml }];
+    let comments = (await store.loadComments()) || [];
     // the live edited copy (clean html, no redline residue) — restored from
     // the last snapshot, plus whatever is typed on top of it this session
     let currentCleanHtml = chain[chain.length - 1].html;
@@ -1272,8 +1312,9 @@ it sooner."</b></p>
     const oBlocks = RL.blocksOf(odoc.querySelector("article"));
 
     // ---- shadow host ----
-    // host sits at the body origin (body has margin 0), so children absolutely
-    // positioned inside the shadow root use document/page coordinates directly
+    // host sits at the body origin (body margin is neutralized by using page
+    // coordinates), so children absolutely positioned inside the shadow root
+    // use document/page coordinates directly
     const host = document.createElement("div");
     host.id = "redline-overlay";
     host.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;";
@@ -1311,7 +1352,7 @@ it sooner."</b></p>
       '<span class="rl-legend" id="rl-legend"></span>' +
       '<button id="rl-export" class="rl-ghost" title="download .redline.json (chain + comments)">export</button>' +
       '<button id="rl-import" class="rl-ghost" title="restore from a .redline.json file">import</button>' +
-      '<button id="rl-reset" class="rl-ghost" title="discard everything, back to the pristine article">reset</button>' +
+      '<button id="rl-reset" class="rl-ghost" title="discard everything, back to the pristine page">reset</button>' +
       '<span class="rl-status" id="rl-status">live redline · local only</span>' +
       '<input type="file" id="rl-file" accept=".json,application/json" style="display:none">';
     root.appendChild(bar);
@@ -1338,7 +1379,7 @@ it sooner."</b></p>
       dot.classList.toggle("dirty", v);
       if (v) setStatus("unsaved edits");
     };
-    window.addEventListener("beforeunload", (e) => {
+    listen(window, "beforeunload", (e) => {
       if (!dirty) return;
       e.preventDefault();
       e.returnValue = "";
@@ -1383,9 +1424,9 @@ it sooner."</b></p>
     tip.id = "rl-tooltip";
     root.appendChild(tip);
     const hideTip = () => { tip.style.display = "none"; };
-    document.addEventListener("mouseover", (e) => {
+    listen(document, "mouseover", (e) => {
       const span = e.target.closest && e.target.closest("ins.rl,del.rl");
-      if (!span || !span.getAttribute("data-a")) return hideTip();
+      if (!span || !span.getAttribute("data-a") || !pc.contains(span)) return hideTip();
       const kind = span.tagName === "INS" ? "added" : "deleted";
       const a = span.getAttribute("data-a");
       const ts = +span.getAttribute("data-ts");
@@ -1400,7 +1441,7 @@ it sooner."</b></p>
       tip.style.top = (r.top + scrollY - tip.offsetHeight - 6) + "px";
       tip.style.visibility = "visible";
     });
-    addEventListener("scroll", hideTip, { passive: true });
+    listen(window, "scroll", hideTip, { passive: true });
 
     // ---- serialization: PURE edited content (no overlay residue ever) ----
     const stripCommentSpans = (n) => {
@@ -1495,7 +1536,7 @@ it sooner."</b></p>
     });
 
     gran.addEventListener("change", () => {
-      localStorage.setItem(RL.NS + "granularity", gran.value);
+      RL.saveGranularity(gran.value);
       if (engine) engine.setGranularity(gran.value);
     });
 
@@ -1521,7 +1562,7 @@ it sooner."</b></p>
       }
     };
 
-    pc.addEventListener("input", () => {
+    listen(pc, "input", () => {
       if (mode !== "edit") return;
       setDirty(true);
       const sel = getSelection();
@@ -1533,15 +1574,15 @@ it sooner."</b></p>
       }
       dispatch("input");
     });
-    pc.addEventListener("compositionstart", () => {
+    listen(pc, "compositionstart", () => {
       if (ust) { ust = RL.undo.compStart(ust); undoButtons(); }   // IME guard
       dispatch("compstart");
     });
-    pc.addEventListener("compositionend", () => {
+    listen(pc, "compositionend", () => {
       if (ust) { ust = RL.undo.compEnd(ust); undoButtons(); }
       dispatch("compend");
     });
-    document.addEventListener("selectionchange", () => {
+    listen(document, "selectionchange", () => {
       const sel = getSelection();
       if (!sel.rangeCount || !pc.contains(sel.anchorNode)) return;
       dispatch(sel.isCollapsed ? "sel-collapsed" : "sel-ranged");
@@ -1557,7 +1598,7 @@ it sooner."</b></p>
     });
 
     // ---- undo/redo wiring ----
-    let ust = null;             // stack state (session-local; reload clears it)
+    let ust = null;             // stack state (session-local; unmount clears it)
     let committedSnap = null;   // clean article snapshot at the last checkpoint
     let lastCaretBlockIdx = -1;
 
@@ -1631,13 +1672,13 @@ it sooner."</b></p>
     };
 
     // ⌘z / ⇧⌘z / ⌘y — intercepted ONLY while the selection is inside the
-    // article, never when typing in overlay inputs (composedPath check).
+    // container, never when typing in overlay inputs (composedPath check).
     // the pending burst is checkpointed first, so ⌘z undoes it.
     const doUndo = () => { checkpointNow(); applyStep(-1); };
     const doRedo = () => { checkpointNow(); applyStep(+1); };
     undoBtn.addEventListener("click", doUndo);
     redoBtn.addEventListener("click", doRedo);
-    window.addEventListener("keydown", (e) => {
+    listen(window, "keydown", (e) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "s") { e.preventDefault(); save(); return; }
@@ -1652,11 +1693,13 @@ it sooner."</b></p>
       if (isUndo) doUndo(); else doRedo();
     });
     // paste/cut: commit the pending burst first so paste/cut is its own entry
-    pc.addEventListener("paste", checkpointNow);
-    pc.addEventListener("cut", checkpointNow);
-    pc.addEventListener("blur", checkpointNow);
+    listen(pc, "paste", checkpointNow);
+    listen(pc, "cut", checkpointNow);
+    listen(pc, "blur", checkpointNow);
 
-    // ---- save: append a snapshot to the local chain ----
+    // ---- save: append a snapshot to the chain via the store adapter ----
+    // the chain mutation is synchronous (so export right after save sees it);
+    // persistence is awaited for the status line / error path.
     const save = () => {
       checkpointNow();                          // pre-save checkpoint
       const html = (mode === "edit" || mode === "review") && engine
@@ -1666,39 +1709,40 @@ it sooner."</b></p>
         setDirty(false);
         dot.className = "rl-dot";
         setStatus(`no changes · ${chain.length} snapshot${chain.length === 1 ? "" : "s"} · ${stamp()}`, "ok");
-        return;
+        return Promise.resolve();
       }
-      try {
-        chain.push({ ts: RL.nowSec(), author, html });
-        store.saveChain(chain);
-        store.saveComments(comments);
-        setDirty(false);
-        dot.className = "rl-dot";
-        setStatus(`saved · ${chain.length} snapshots · ${stamp()}`, "ok");
-        // saved content is the new baseline for every block's clean stash
-        if (engine) for (const b of engine.liveBlocks()) {
-          if (b.__rlClean === undefined) continue;
-          const t = RL.blockEditedText(b);
-          if (t !== b.__rlCleanText) { b.__rlClean = cleanBlockHtml(b); b.__rlCleanText = t; }
-        }
-        recomposeAttribution();
-        if (engine) engine.renderAll();
-      } catch (err) {
-        dot.className = "rl-dot err";
-        setStatus(`save error: ${err.message}`, "err");
-      }
+      chain.push({ ts: RL.nowSec(), author, html });
+      return Promise.all([store.saveChain(chain), store.saveComments(comments)])
+        .then(() => {
+          setDirty(false);
+          dot.className = "rl-dot";
+          setStatus(`saved · ${chain.length} snapshots · ${stamp()}`, "ok");
+          // saved content is the new baseline for every block's clean stash
+          if (engine) for (const b of engine.liveBlocks()) {
+            if (b.__rlClean === undefined) continue;
+            const t = RL.blockEditedText(b);
+            if (t !== b.__rlCleanText) { b.__rlClean = cleanBlockHtml(b); b.__rlCleanText = t; }
+          }
+          recomposeAttribution();
+          if (engine) engine.renderAll();
+        })
+        .catch((err) => {
+          dot.className = "rl-dot err";
+          setStatus(`save error: ${err.message}`, "err");
+        });
     };
     saveBtn.addEventListener("click", save);
 
     // ---- export / import / reset ----
     $("#rl-export").addEventListener("click", () => {
-      // export the LIVE state including unsaved edits (snapshot them first)
+      // export the LIVE state including unsaved edits (snapshot them first;
+      // the chain push is synchronous, persistence continues in background)
       if (dirty) save();
-      const doc = store.exportDoc(chain, comments);
+      const doc = RD.exportDoc(chain, comments);
       const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "demo.redline.json";
+      a.download = (opts.exportName || "page") + ".redline.json";
       a.click();
       URL.revokeObjectURL(a.href);
       setStatus(`exported · ${chain.length} snapshots · ${comments.length} comments`, "ok");
@@ -1712,23 +1756,27 @@ it sooner."</b></p>
       rd.onload = () => {
         try {
           const doc = JSON.parse(rd.result);
-          if (!store.validateDoc(doc)) throw new Error("not a redline.json export");
-          store.saveChain(doc.chain);
-          store.saveComments(doc.comments);
-          dirty = false;                        // suppress the beforeunload prompt
-          location.reload();
+          if (!RD.validateDoc(doc)) throw new Error("not a redline.json export");
+          Promise.all([store.saveChain(doc.chain), store.saveComments(doc.comments)])
+            .then(() => {
+              dirty = false;                    // suppress the beforeunload prompt
+              if (opts.onDataReplaced) opts.onDataReplaced();
+            })
+            .catch((err) => setStatus(`import error: ${err.message}`, "err"));
         } catch (err) {
           setStatus(`import error: ${err.message}`, "err");
         }
       };
       rd.readAsText(f);
     });
-    $("#rl-reset").addEventListener("click", () => {
-      if (!confirm("discard all local edits, snapshots and comments?")) return;
-      store.reset();
-      dirty = false;
-      location.reload();
-    });
+    const resetBtn = $("#rl-reset");
+    if (opts.onReset) {
+      resetBtn.addEventListener("click", () => {
+        if (!confirm("discard all local edits, snapshots and comments?")) return;
+        dirty = false;
+        opts.onReset();
+      });
+    } else resetBtn.style.display = "none";
 
     // =====================================================================
     // selection comments — quote+context anchors over the live redline.
@@ -1836,10 +1884,11 @@ it sooner."</b></p>
     };
     const mo = new MutationObserver(() => { if (!painting) scheduleRepaint(); });
     mo.observe(pc, { childList: true, subtree: true, characterData: true });
-    pc.addEventListener("compositionstart", () => { composing = true; });
-    pc.addEventListener("compositionend", () => { composing = false; });
+    disposers.push(() => mo.disconnect());
+    listen(pc, "compositionstart", () => { composing = true; });
+    listen(pc, "compositionend", () => { composing = false; });
 
-    // local comment ops (replaces the prototype's server round-trip)
+    // local comment ops (no server round-trip; persistence via the adapter)
     const newId = () =>
       "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const commentOp = (payload) => {
@@ -1868,7 +1917,7 @@ it sooner."</b></p>
           break;
         }
       }
-      store.saveComments(comments);
+      persist(store.saveComments(comments), "comment save");
       repaint();
     };
 
@@ -1920,7 +1969,7 @@ it sooner."</b></p>
       return { blockIdx: bi, start, end, rect: r.getBoundingClientRect() };
     };
     let selTimer = null;
-    document.addEventListener("selectionchange", () => {
+    listen(document, "selectionchange", () => {
       clearTimeout(selTimer);
       selTimer = setTimeout(() => {
         if (newBox.style.display === "block") return;   // typing a comment
@@ -2003,7 +2052,7 @@ it sooner."</b></p>
       });
     };
 
-    pc.addEventListener("click", (e) => {
+    listen(pc, "click", (e) => {
       const s = e.target.closest && e.target.closest("span.rl-cmt");
       if (!s) return;
       const id = s.getAttribute("data-cmt-id");
@@ -2015,7 +2064,7 @@ it sooner."</b></p>
 
     // close floats on outside click / escape (composedPath-aware: the boxes
     // live in the shadow root, so e.target alone would only show the host)
-    document.addEventListener("mousedown", (e) => {
+    listen(document, "mousedown", (e) => {
       for (const box of [newBox, thread, panel]) {
         if (box.style.display !== "block") continue;
         const path = e.composedPath ? e.composedPath() : [];
@@ -2025,7 +2074,7 @@ it sooner."</b></p>
         hide(box);
       }
     });
-    document.addEventListener("keydown", (e) => {
+    listen(document, "keydown", (e) => {
       if (e.key !== "Escape") return;
       hideFloats(); hide(panel);
       if (reattachId) { reattachId = null; refreshCmtToolbar(); }
@@ -2259,13 +2308,13 @@ it sooner."</b></p>
     };
 
     // hover on either side of a pair lights the connector
-    pc.addEventListener("mouseover", (e) => {
+    listen(pc, "mouseover", (e) => {
       const s = e.target.closest && e.target.closest("span.rl-cmt");
       if (!s || !railActive()) return;
       hoverId = s.getAttribute("data-cmt-id");
       drawWire(hoverId);
     });
-    pc.addEventListener("mouseout", (e) => {
+    listen(pc, "mouseout", (e) => {
       if (!(e.target.closest && e.target.closest("span.rl-cmt"))) return;
       hoverId = null;
       drawWire(focusedId);
@@ -2283,7 +2332,7 @@ it sooner."</b></p>
     });
 
     // click anywhere else releases the focused pair
-    document.addEventListener("mousedown", (e) => {
+    listen(document, "mousedown", (e) => {
       if (!focusedId) return;
       const path = e.composedPath ? e.composedPath() : [];
       if (path.includes(rail)) return;
@@ -2297,15 +2346,14 @@ it sooner."</b></p>
 
     // resize: rail appears/disappears at the breakpoint + card widths rewrap
     let railResizeTimer = null;
-    addEventListener("resize", () => {
+    listen(window, "resize", () => {
       clearTimeout(railResizeTimer);
       railResizeTimer = setTimeout(renderRail, 150);
     });
-    addEventListener("load", renderRail);   // late layout shifts
+    listen(window, "load", renderRail);   // late layout shifts
 
     // ---- comments toolbar chunk ----
-    const SHOW_CMT_KEY = RL.NS + "comments.show";
-    let commentsOn = localStorage.getItem(SHOW_CMT_KEY) !== "0";   // default on
+    let commentsOn = RL.prefGet("comments.show") !== "0";   // default on
     let countBtn = null, cmtBtn = null;
     const refreshCmtToolbar = () => {
       if (!countBtn) return;
@@ -2333,7 +2381,7 @@ it sooner."</b></p>
       bar.insertBefore(cmtBtn, anchorEl);
       cmtBtn.addEventListener("click", () => {
         commentsOn = !commentsOn;
-        localStorage.setItem(SHOW_CMT_KEY, commentsOn ? "1" : "0");
+        RL.prefSet("comments.show", commentsOn ? "1" : "0");
         repaint();
       });
       countBtn.addEventListener("click", () => {
@@ -2345,14 +2393,93 @@ it sooner."</b></p>
       refreshCmtToolbar();
     }
 
+    // ---- unmount: save if dirty, undo every page-side effect ----
+    let unmounted = false;
+    const unmount = async () => {
+      if (unmounted) return;
+      unmounted = true;
+      try { if (dirty) await save(); } catch (e) { console.warn("[redline] unmount save failed:", e); }
+      clearTimeout(timer);
+      clearTimeout(repaintTimer);
+      clearTimeout(selTimer);
+      clearTimeout(railResizeTimer);
+      for (const d of disposers) { try { d(); } catch { /* ignore */ } }
+      host.remove();
+      pc.classList.remove("rl-editing");
+      if (!pc.getAttribute("class")) pc.removeAttribute("class");
+      pc.removeAttribute("contenteditable");
+      pc.innerHTML = pristineHtml;              // page returns to normal
+    };
+
+    // ---- light-DOM mark styles (ins/del/comment spans live in the page) ----
+    // the demo page carries these in its own stylesheet (injectMarkCss:false);
+    // on arbitrary pages the overlay must bring them along — and remove them
+    // again at unmount.
+    let markStyle = null;
+    if (opts.injectMarkCss !== false) {
+      markStyle = document.createElement("style");
+      markStyle.setAttribute("data-rl-marks", "1");
+      markStyle.textContent = MARK_CSS();
+      document.head.appendChild(markStyle);
+      disposers.push(() => markStyle.remove());
+    }
+
     // ---- boot ----
     if (chain.length > 1) pc.innerHTML = currentCleanHtml;   // restore last snapshot
     recomposeAttribution();
+    pc.classList.add("rl-editing");
+    pc.contentEditable = "true";
     buildEngine();
     engine.renderAll();
     initUndo();
     repaint();
     setStatus(`live redline · ${chain.length} snapshot${chain.length === 1 ? "" : "s"} · local only`);
+
+    return {
+      unmount,
+      save,
+      isDirty: () => dirty,
+      getCleanHtml: () => {
+        if ((mode === "edit" || mode === "review") && engine)
+          currentCleanHtml = extract();
+        return currentCleanHtml;
+      },
+      getState: () => ({ chain, comments, mode }),
+    };
+
+    // light-DOM stylesheet for the redline marks themselves (self-contained
+    // colors — host pages have no --rl-* variables). kept visually identical
+    // to the demo page's mark styles.
+    function MARK_CSS() { return `
+.rl-editing {
+  outline: 1px dashed rgba(108, 139, 239, 0.45);
+  outline-offset: 10px;
+  border-radius: 2px;
+}
+ins.rl {
+  color: #188038;
+  text-decoration: underline;
+  text-decoration-color: #188038;
+  text-underline-offset: 2px;
+  background: transparent;
+}
+del.rl {
+  color: #c5221f;
+  text-decoration: line-through;
+  background: rgba(197, 34, 31, 0.08);
+  cursor: default;              /* del-islands are atomic, not editable */
+}
+.rl-del-block { opacity: 0.9; cursor: default; }
+.rl-changed { border-left: 2px solid rgba(108, 139, 239, 0.45); padding-left: 8px; }
+span.rl-cmt {
+  background: rgba(212, 163, 90, 0.22);
+  border-bottom: 1px dotted #b8863b;
+  cursor: pointer;
+}
+span.rl-cmt.rl-cmt-resolved { background: rgba(137, 147, 167, 0.12); border-bottom-color: #8993a7; }
+span.rl-cmt.rl-cmt-flash { background: rgba(212, 163, 90, 0.5); transition: background 1.2s; }
+span.rl-cmt.rl-cmt-active { background: rgba(212, 163, 90, 0.42); }
+`; }
 
     // shadow-root stylesheet (dashboard taste: mono, lowercase, dark panel)
     function SHADOW_CSS() { return `
@@ -2619,7 +2746,51 @@ it sooner."</b></p>
   opacity: 0.8;
 }
 `; }
-  })();
+  };
+
+  window.Redline.overlay = { mount };
+})();
+// @redline-src-end overlay.js
+</script>
+
+<script>
+// demo glue - the only demo-specific code: a localStorage store adapter over
+// the same keys v0 used, mounted on the sample article. everything above is a
+// verbatim copy of src/ (tools/check-drift.sh enforces it; tools/rebuild-demo.py
+// re-inlines after src/ edits).
+(() => {
+  "use strict";
+  const NS = "redline.anywhere.demo.";
+  const demoStore = {
+    loadChain: () => {
+      try {
+        const c = JSON.parse(localStorage.getItem(NS + "chain") || "null");
+        return Array.isArray(c) && c.length ? c : null;
+      } catch { return null; }
+    },
+    saveChain: (chain) => localStorage.setItem(NS + "chain", JSON.stringify(chain)),
+    loadComments: () => {
+      try {
+        const c = JSON.parse(localStorage.getItem(NS + "comments") || "null");
+        return Array.isArray(c) ? c : [];
+      } catch { return []; }
+    },
+    saveComments: (comments) => localStorage.setItem(NS + "comments", JSON.stringify(comments)),
+  };
+  const pc = document.getElementById("doc");
+  if (!pc) { console.error("[redline] article #doc not found"); return; }
+  window.Redline.overlay.mount({
+    container: pc,
+    store: demoStore,
+    exportName: "demo",
+    injectMarkCss: false,          // the demo page styles the marks itself
+    onReset: () => {
+      for (const k of Object.keys(localStorage))
+        if (k.startsWith(NS)) localStorage.removeItem(k);
+      location.reload();
+    },
+    onDataReplaced: () => location.reload(),
+  }).then((h) => { window.__redlineDemo = h; });
 })();
 </script>
 </body>
