@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "redline anywhere",
+  "version": "0.2.0",
+  "description": "Freeze any page, edit it in place — the diff is the annotation, rendered live, suggestion-style. Nothing runs until you invoke it.",
+  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "redline anywhere — index & toggle (⌥⇧R toggles the overlay)",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "toggle-redline": {
+      "suggested_key": { "default": "Alt+Shift+R" },
+      "description": "toggle the redline overlay on this page"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

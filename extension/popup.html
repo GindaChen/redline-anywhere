@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #0d0f13; --panel: #14171d; --line: #1e2230;
+    --text: #d6dbe6; --dim: #8993a7;
+    --accent: rgb(108 139 239);
+    --accent-soft: rgba(108, 139, 239, 0.12);
+    --accent-line: rgba(108, 139, 239, 0.35);
+    --ok: #6fbf8a; --warn: #d4a35a; --bad: #d47878;
+    --ins: #4fbf74; --del: #e0706c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    width: 400px; margin: 0; padding: 12px;
+    background: var(--bg); color: var(--text);
+    font: 12px/1.5 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  header .brand { color: var(--dim); }
+  header .brand b { color: var(--text); font-weight: 600; }
+  header input {
+    margin-left: auto; width: 110px;
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px;
+  }
+  header input:focus { outline: none; border-color: var(--accent-line); }
+  button {
+    font: inherit; color: var(--text); background: var(--accent-soft);
+    border: 1px solid var(--accent-line); border-radius: 6px;
+    padding: 2px 10px; cursor: pointer;
+  }
+  button:hover { background: rgba(108, 139, 239, 0.22); }
+  button.ghost { background: transparent; border-color: var(--line); color: var(--dim); }
+  button.ghost:hover { color: var(--text); }
+  button.danger:hover { border-color: var(--bad); color: var(--bad); }
+  #toggle-row {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; margin-bottom: 10px;
+  }
+  #toggle-row .hint { color: var(--dim); margin-left: auto; }
+  #toggle-row kbd {
+    font: inherit; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 4px; padding: 0 4px; color: var(--dim);
+  }
+  #pages-head { color: var(--dim); margin: 0 0 6px 2px; }
+  .page {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; margin-bottom: 8px;
+  }
+  .page .title {
+    color: var(--text); font-weight: 600; cursor: pointer;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .page .title:hover { color: var(--accent); }
+  .page .url {
+    color: var(--dim); font-size: 11px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .page .meta { color: var(--dim); font-size: 11px; margin: 3px 0 6px; }
+  .page .meta .ins { color: var(--ins); }
+  .page .meta .del { color: var(--del); }
+  .page .row { display: flex; gap: 6px; }
+  .page .row button { font-size: 11px; padding: 1px 8px; }
+  #empty { color: var(--dim); padding: 14px 4px; }
+  #empty kbd {
+    font: inherit; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 4px; padding: 0 4px;
+  }
+  #status { color: var(--dim); font-size: 11px; min-height: 15px; margin-top: 4px; }
+  #status.ok { color: var(--ok); }
+  #status.err { color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><b>redline</b> anywhere</span>
+  <input id="author" placeholder="author" title="editing identity (a-z0-9_-, persists everywhere)" maxlength="32">
+</header>
+<div id="toggle-row">
+  <button id="toggle">redline this page</button>
+  <span class="hint">or press <kbd>⌥⇧R</kbd></span>
+</div>
+<div id="pages-head"></div>
+<div id="pages"></div>
+<div id="status"></div>
+<input type="file" id="file" accept=".json,application/json" style="display:none">
+<script src="diff.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

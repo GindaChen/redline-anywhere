@@ -35,12 +35,14 @@ window.__lab = (() => {
   // chain[0]) carries over. restore() undoes it.
   const takeover = async () => {
     if (!handle || !liveContainer) throw new Error("not mounted");
-    handle.getCleanHtml();             // capture unsaved edits into the handle
-    await handle.unmount();            // saves if dirty
+    const clean = handle.getCleanHtml();   // capture unsaved edits
+    await handle.unmount();                // saves if dirty
     wd.disconnect();
     const copy = liveContainer.cloneNode(false);
     copy.removeAttribute("id");
     copy.setAttribute("data-rl-frozen", "1");
+    copy.innerHTML = clean;                // the frozen edited state (a saved
+    // chain re-renders over it at mount; without one this IS the copy)
     liveContainer.style.display = "none";
     liveContainer.after(copy);
     frozenCopy = copy;
