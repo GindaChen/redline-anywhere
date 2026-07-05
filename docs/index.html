@@ -1,0 +1,2626 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>redline-anywhere — demo</title>
+<style>
+/* page + article styles (LIGHT DOM). the overlay chrome lives in a shadow root
+   and carries its own stylesheet; only the redline marks (ins/del/comment
+   spans) are styled here because they are injected into the article itself. */
+:root {
+  color-scheme: light dark;
+  --page-bg: #ffffff;
+  --page-text: #1f2328;
+  --page-dim: #59636e;
+  --page-line: #d8dee4;
+  --page-code-bg: #f0f2f5;
+  --page-link: #0b57d0;
+  --rl-ins: #188038;
+  --rl-del: #c5221f;
+  --rl-del-bg: rgba(197, 34, 31, 0.08);
+  --rl-changed-line: rgba(108, 139, 239, 0.45);
+  --rl-cmt-bg: rgba(212, 163, 90, 0.22);
+  --rl-cmt-line: #b8863b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-bg: #0f1115;
+    --page-text: #d6dbe6;
+    --page-dim: #8993a7;
+    --page-line: #262b38;
+    --page-code-bg: #191d26;
+    --page-link: #8fb6ff;
+    --rl-ins: #4fbf74;
+    --rl-del: #e0706c;
+    --rl-del-bg: rgba(224, 112, 108, 0.12);
+    --rl-cmt-bg: rgba(212, 163, 90, 0.18);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--page-bg);
+  color: var(--page-text);
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 28px 20px 30vh;
+}
+/* header strip — plain page chrome, OUTSIDE the shadow overlay */
+.strip {
+  font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--page-dim);
+  border: 1px solid var(--page-line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 34px;
+}
+.strip b { color: var(--page-text); font-weight: 600; }
+.strip .keys { margin-top: 4px; }
+.strip kbd {
+  font: inherit;
+  border: 1px solid var(--page-line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.strip a { color: var(--page-link); }
+/* the sample article */
+article#doc h1 { font-size: 30px; line-height: 1.25; margin: 0 0 6px; }
+article#doc h2 { font-size: 22px; margin: 34px 0 8px; }
+article#doc h3 { font-size: 18px; margin: 26px 0 6px; }
+article#doc p.byline { color: var(--page-dim); font-style: italic; margin-top: 0; }
+article#doc a { color: var(--page-link); }
+article#doc code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.85em;
+  background: var(--page-code-bg);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+article#doc table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 14px 0;
+  font-size: 15px;
+}
+article#doc th, article#doc td {
+  border: 1px solid var(--page-line);
+  padding: 5px 10px;
+  text-align: left;
+}
+article#doc th { font-weight: 600; }
+article#doc li { margin: 3px 0; }
+article#doc:focus { outline: none; }
+article#doc.rl-editing {
+  outline: 1px dashed var(--rl-changed-line);
+  outline-offset: 10px;
+  border-radius: 2px;
+}
+/* ---- redline marks (injected into the light-DOM article) ---- */
+ins.rl {
+  color: var(--rl-ins);
+  text-decoration: underline;
+  text-decoration-color: var(--rl-ins);
+  text-underline-offset: 2px;
+  background: transparent;
+}
+del.rl {
+  color: var(--rl-del);
+  text-decoration: line-through;
+  background: var(--rl-del-bg);
+  cursor: default;              /* del-islands are atomic, not editable */
+}
+.rl-del-block { opacity: 0.9; cursor: default; }
+.rl-changed { border-left: 2px solid var(--rl-changed-line); padding-left: 8px; }
+/* display-only comment highlight: amber dotted underline — distinct from ins
+   (green underline) and del (red strike). stripped by every serializer. */
+span.rl-cmt {
+  background: var(--rl-cmt-bg);
+  border-bottom: 1px dotted var(--rl-cmt-line);
+  cursor: pointer;
+}
+span.rl-cmt.rl-cmt-resolved { background: rgba(137, 147, 167, 0.12); border-bottom-color: var(--page-dim); }
+span.rl-cmt.rl-cmt-flash { background: rgba(212, 163, 90, 0.5); transition: background 1.2s; }
+span.rl-cmt.rl-cmt-active { background: rgba(212, 163, 90, 0.42); }
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="strip">
+  <b>redline-anywhere</b> · page-freeze redline overlay — the article below is frozen
+  as the "original"; edit it in place and the diff renders live as the annotation,
+  suggestion-style. everything persists to localStorage in your browser.
+  <div class="keys">
+    type in the article · <kbd>⌘s</kbd> save snapshot · <kbd>⌘z</kbd>/<kbd>⇧⌘z</kbd>
+    undo/redo · select text → comment · toolbar: bottom right ·
+    <a href="https://github.com/GindaChen/redline-anywhere">source</a>
+  </div>
+</div>
+
+<article id="doc">
+<h1>The Caldera Loop: how Veyport redrew its transit map</h1>
+<p class="byline">a field report from a city that decided its buses should behave like a tide, not a timetable</p>
+
+<p>Veyport is a fictional harbor city of about 800,000 people wrapped around the rim of
+a drowned volcanic caldera. For sixty years its transit network grew the way most
+networks grow: one line at a time, each one solving the loudest complaint of its
+decade, none of them planned against the others. By the time the city commissioned the
+2041 network review, the map showed <b>thirty-one bus routes</b>, four of which carried
+more than half of all riders, and eleven of which ran fewer than two hundred boardings
+a day.</p>
+
+<p>The review's central finding was blunt: Veyport did not have a frequency problem or
+a coverage problem. It had a <b>legibility problem</b>. Riders could not predict the
+system without consulting it. The proposed fix — the plan everyone now calls the
+<a href="https://en.wikipedia.org/wiki/Public_transport">Caldera Loop</a> — replaced
+the thirty-one routes with a single high-frequency ring around the caldera rim and
+eight straight radial lines feeding it, like spokes into a bent wheel.</p>
+
+<h2>The arithmetic of a ring</h2>
+
+<p>A ring is an unusual shape for a trunk line, and the planners were open about the
+trade-off. On a radial network, a trip from the fishing quarter to the university
+crosses the city center and transfers once. On the Loop, the same trip rides the rim
+and transfers zero times — but rides longer. The review modeled expected door-to-door
+time as t = a + h/2 + v·d, where a is access time, h is headway, and
+d is ride distance; the ring wins whenever the headway term it saves exceeds the
+distance term it adds. With rim headways pushed under five minutes, it usually won.</p>
+
+<p>Frequency was the entire bet. The planning team's slogan — printed on mugs, to the
+lasting embarrassment of the deputy director — was <b>"frequency is freedom"</b>. A
+five-minute headway means the schedule effectively disappears: the expected wait is
+h/2 = 2.5 minutes, below the threshold where riders stop planning around
+departures at all.</p>
+
+<h2>What the spokes gave up</h2>
+
+<p>The eight radial lines were drawn under a rule the review called the
+<b>one-seat austerity principle</b>: no radial may deviate more than 400 meters from
+its straight-line path to chase a destination. Deviations are what killed the old
+network — each one added ninety seconds for everyone aboard to save one group a
+short walk. The planners' internal shorthand for a proposed deviation was a
+<code>kink request</code>, and the published criteria for granting one were strict:</p>
+
+<ul>
+  <li>the served stop must project at least 350 boardings per day;</li>
+  <li>the added running time must stay under 60 seconds at off-peak speeds;</li>
+  <li>no alternative stop may exist within a 500-meter walk;</li>
+  <li>the deviation must not cross the rim road, ever.</li>
+</ul>
+
+<p>Only two kink requests survived the criteria. One serves the regional hospital.
+The other, famously, serves the ferry terminal at Grelling Pier, where the harbor
+crossing to the outer islands departs — the single most contested stop in the plan,
+argued over for nine months and approved by one vote.</p>
+
+<h2>The numbers, two years in</h2>
+
+<p>The 2043 evaluation compared the redesigned network's first two years against the
+final two years of the old map. The headline table is reproduced below.</p>
+
+<table>
+  <tr><th>measure</th><th>old network (2039–40)</th><th>caldera loop (2041–42)</th></tr>
+  <tr><td>weekday boardings</td><td>142,000</td><td>187,000</td></tr>
+  <tr><td>routes</td><td>31</td><td>9</td></tr>
+  <tr><td>average wait, rim corridor</td><td>9.4 min</td><td>2.7 min</td></tr>
+  <tr><td>transfers per trip</td><td>0.31</td><td>0.58</td></tr>
+  <tr><td>trips under 30 min door-to-door</td><td>44%</td><td>61%</td></tr>
+</table>
+
+<p>Transfers nearly doubled — exactly as the model predicted — and satisfaction rose
+anyway, which the evaluators summarized in one sentence: <b>riders do not mind
+changing vehicles; they mind waiting for them.</b> The transfer penalty in the revised
+model shrank to β ≈ 3.1 equivalent minutes, roughly a third of its old value,
+once every transfer point had a countdown display and a canopy.</p>
+
+<h2>The part that almost failed</h2>
+
+<p>The redesign's near-death experience was not political but operational. A ring line
+has no terminal, so it has nowhere to absorb delay: a bus that falls behind stays
+behind, and bunching propagates around the loop like a wave with nothing to break it.
+The first winter, rim buses arrived in pairs and threes, and the five-minute promise
+quietly became a twelve-minute reality.</p>
+
+<p>The fix was a control scheme the operations team called <code>tide-holding</code>.
+Instead of schedules, rim buses hold to <b>spacing</b>: each vehicle continuously
+compares its headway to the one behind and ahead, and dwell times stretch or shrink by
+up to twenty seconds to equalize them. The dispatch rule fits in one line of the
+operations manual — hold if h_ahead − h_behind &gt; 90 s — and it ended
+bunching within a month. Riders never noticed the mechanism; they only noticed that
+the tide came in on time.</p>
+
+<h2>What other cities keep asking</h2>
+
+<p>Delegations now visit Veyport at a rate the transit authority finds mildly
+disruptive, and they all ask versions of the same three questions. Does a ring work
+without Veyport's geography? (Unclear — the caldera rim concentrates demand in a way
+few cities can copy.) Did cutting twenty-two routes strand anyone? (Yes: about 3% of
+former riders lost service within a 400-meter walk, and the review is honest that the
+subsidized taxi voucher program only partially reached them.) And would the planners
+do it again? The deputy director's standard answer closes every tour: <b>"we would do
+it sooner."</b></p>
+</article>
+
+</div>
+
+<!-- jsdiff 9.0.0 (BSD-3-Clause) inlined so the page is fully self-contained; see THIRD-PARTY-NOTICES.md -->
+<script>
+((global,factory)=>{"object"==typeof exports&&"undefined"!=typeof module?factory(exports):"function"==typeof define&&define.amd?define(["exports"],factory):factory((global="undefined"!=typeof globalThis?globalThis:global||self).Diff={})})(this,function(exports){class Diff{diff(oldStr,newStr,options={}){let callback;"function"==typeof options?(callback=options,options={}):"callback"in options&&(callback=options.callback);oldStr=this.castInput(oldStr,options),newStr=this.castInput(newStr,options),oldStr=this.removeEmpty(this.tokenize(oldStr,options)),newStr=this.removeEmpty(this.tokenize(newStr,options));return this.diffWithOptionsObj(oldStr,newStr,options,callback)}diffWithOptionsObj(oldTokens,newTokens,options,callback){let _a,done=value=>{if(value=this.postProcess(value,options),!callback)return value;setTimeout(function(){callback(value)},0)},newLen=newTokens.length,oldLen=oldTokens.length,editLength=1,maxEditLength=newLen+oldLen;null!=options.maxEditLength&&(maxEditLength=Math.min(maxEditLength,options.maxEditLength));var maxExecutionTime=null!=(_a=options.timeout)?_a:1/0;let abortAfterTimestamp=Date.now()+maxExecutionTime,bestPath=[{oldPos:-1,lastComponent:void 0}],newPos=this.extractCommon(bestPath[0],newTokens,oldTokens,0,options);if(bestPath[0].oldPos+1>=oldLen&&newPos+1>=newLen)return done(this.buildValues(bestPath[0].lastComponent,newTokens,oldTokens));let minDiagonalToConsider=-1/0,maxDiagonalToConsider=1/0,execEditLength=()=>{for(let diagonalPath=Math.max(minDiagonalToConsider,-editLength);diagonalPath<=Math.min(maxDiagonalToConsider,editLength);diagonalPath+=2){let basePath;var removePath=bestPath[diagonalPath-1],addPath=bestPath[diagonalPath+1];removePath&&(bestPath[diagonalPath-1]=void 0);let canAdd=!1;addPath&&(addPathNewPos=addPath.oldPos-diagonalPath,canAdd=addPath&&0<=addPathNewPos&&addPathNewPos<newLen);var addPathNewPos=removePath&&removePath.oldPos+1<oldLen;if(canAdd||addPathNewPos){if(basePath=!addPathNewPos||canAdd&&removePath.oldPos<addPath.oldPos?this.addToPath(addPath,!0,!1,0,options):this.addToPath(removePath,!1,!0,1,options),newPos=this.extractCommon(basePath,newTokens,oldTokens,diagonalPath,options),basePath.oldPos+1>=oldLen&&newPos+1>=newLen)return done(this.buildValues(basePath.lastComponent,newTokens,oldTokens))||!0;(bestPath[diagonalPath]=basePath).oldPos+1>=oldLen&&(maxDiagonalToConsider=Math.min(maxDiagonalToConsider,diagonalPath-1)),newPos+1>=newLen&&(minDiagonalToConsider=Math.max(minDiagonalToConsider,diagonalPath+1))}else bestPath[diagonalPath]=void 0}editLength++};if(callback)!function exec(){setTimeout(function(){if(editLength>maxEditLength||Date.now()>abortAfterTimestamp)return callback(void 0);execEditLength()||exec()},0)}();else for(;editLength<=maxEditLength&&Date.now()<=abortAfterTimestamp;){var ret=execEditLength();if(ret)return ret}}addToPath(path,added,removed,oldPosInc,options){var last=path.lastComponent;return last&&!options.oneChangePerToken&&last.added===added&&last.removed===removed?{oldPos:path.oldPos+oldPosInc,lastComponent:{count:last.count+1,added:added,removed:removed,previousComponent:last.previousComponent}}:{oldPos:path.oldPos+oldPosInc,lastComponent:{count:1,added:added,removed:removed,previousComponent:last}}}extractCommon(basePath,newTokens,oldTokens,diagonalPath,options){var newLen=newTokens.length,oldLen=oldTokens.length;let oldPos=basePath.oldPos,newPos=oldPos-diagonalPath,commonCount=0;for(;newPos+1<newLen&&oldPos+1<oldLen&&this.equals(oldTokens[oldPos+1],newTokens[newPos+1],options);)newPos++,oldPos++,commonCount++,options.oneChangePerToken&&(basePath.lastComponent={count:1,previousComponent:basePath.lastComponent,added:!1,removed:!1});return commonCount&&!options.oneChangePerToken&&(basePath.lastComponent={count:commonCount,previousComponent:basePath.lastComponent,added:!1,removed:!1}),basePath.oldPos=oldPos,newPos}equals(left,right,options){return options.comparator?options.comparator(left,right):left===right||!!options.ignoreCase&&left.toLowerCase()===right.toLowerCase()}removeEmpty(array){var ret=[];for(let i=0;i<array.length;i++)array[i]&&ret.push(array[i]);return ret}castInput(value,options){return value}tokenize(value,options){return Array.from(value)}join(chars){return chars.join("")}postProcess(changeObjects,options){return changeObjects}get useLongestToken(){return!1}buildValues(lastComponent,newTokens,oldTokens){for(var nextComponent,components=[];lastComponent;)components.push(lastComponent),nextComponent=lastComponent.previousComponent,delete lastComponent.previousComponent,lastComponent=nextComponent;components.reverse();var componentLen=components.length;let componentPos=0,newPos=0,oldPos=0;for(;componentPos<componentLen;componentPos++){var component=components[componentPos];if(component.removed)component.value=this.join(oldTokens.slice(oldPos,oldPos+component.count)),oldPos+=component.count;else{if(!component.added&&this.useLongestToken){let value=newTokens.slice(newPos,newPos+component.count);value=value.map(function(value,i){i=oldTokens[oldPos+i];return i.length>value.length?i:value}),component.value=this.join(value)}else component.value=this.join(newTokens.slice(newPos,newPos+component.count));newPos+=component.count,component.added||(oldPos+=component.count)}}return components}}class CharacterDiff extends Diff{}let characterDiff=new CharacterDiff;function longestCommonPrefix(str1,str2){let i;for(i=0;i<str1.length&&i<str2.length;i++)if(str1[i]!=str2[i])return str1.slice(0,i);return str1.slice(0,i)}function longestCommonSuffix(str1,str2){let i;if(!str1||!str2||str1[str1.length-1]!=str2[str2.length-1])return"";for(i=0;i<str1.length&&i<str2.length;i++)if(str1[str1.length-(i+1)]!=str2[str2.length-(i+1)])return str1.slice(-i);return str1.slice(-i)}function replacePrefix(string,oldPrefix,newPrefix){if(string.slice(0,oldPrefix.length)!=oldPrefix)throw Error(`string ${JSON.stringify(string)} doesn't start with prefix ${JSON.stringify(oldPrefix)}; this is a bug`);return newPrefix+string.slice(oldPrefix.length)}function replaceSuffix(string,oldSuffix,newSuffix){if(!oldSuffix)return string+newSuffix;if(string.slice(-oldSuffix.length)!=oldSuffix)throw Error(`string ${JSON.stringify(string)} doesn't end with suffix ${JSON.stringify(oldSuffix)}; this is a bug`);return string.slice(0,-oldSuffix.length)+newSuffix}function removePrefix(string,oldPrefix){return replacePrefix(string,oldPrefix,"")}function removeSuffix(string,oldSuffix){return replaceSuffix(string,oldSuffix,"")}function maximumOverlap(string1,string2){return string2.slice(0,((a,b)=>{let startA=0,endB=(a.length>b.length&&(startA=a.length-b.length),b.length),map=(a.length<b.length&&(endB=a.length),Array(endB)),k=0;map[0]=0;for(let j=1;j<endB;j++){for(b[j]==b[k]?map[j]=map[k]:map[j]=k;0<k&&b[j]!=b[k];)k=map[k];b[j]==b[k]&&k++}k=0;for(let i=startA;i<a.length;i++){for(;0<k&&a[i]!=b[k];)k=map[k];a[i]==b[k]&&k++}return k})(string1,string2))}function segment(string,segmenter){var segmentObj,parts=[];for(segmentObj of Array.from(segmenter.segment(string))){var segment=segmentObj.segment;parts.length&&/\s/.test(parts[parts.length-1])&&/\s/.test(segment)?parts[parts.length-1]+=segment:parts.push(segment)}return parts}function trailingWs(string,segmenter){if(segmenter)return leadingAndTrailingWs(string,segmenter)[1];let i;for(i=string.length-1;0<=i&&string[i].match(/\s/);i--);return string.substring(i+1)}function leadingWs(string,segmenter){return segmenter?leadingAndTrailingWs(string,segmenter)[0]:(segmenter=string.match(/^\s*/))?segmenter[0]:""}function leadingAndTrailingWs(string,segmenter){if(!segmenter)return[leadingWs(string),trailingWs(string)];if("word"!=segmenter.resolvedOptions().granularity)throw new Error('The segmenter passed must have a granularity of "word"');string=segment(string,segmenter),segmenter=string[0],string=string[string.length-1];return[/\s/.test(segmenter)?segmenter:"",/\s/.test(string)?string:""]}let extendedWordChars="a-zA-Z0-9_\\u{AD}\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2C6}\\u{2C8}-\\u{2D7}\\u{2DE}-\\u{2FF}\\u{1E00}-\\u{1EFF}",tokenizeIncludingWhitespace=new RegExp(`[${extendedWordChars}]+|\\s+|[^${extendedWordChars}]`,"ug");class WordDiff extends Diff{equals(left,right,options){return options.ignoreCase&&(left=left.toLowerCase(),right=right.toLowerCase()),left.trim()===right.trim()}tokenize(value,options={}){let parts;if(options.intlSegmenter){options=options.intlSegmenter;if("word"!=options.resolvedOptions().granularity)throw new Error('The segmenter passed must have a granularity of "word"');parts=segment(value,options)}else parts=value.match(tokenizeIncludingWhitespace)||[];let tokens=[],prevPart=null;return parts.forEach(part=>{/\s/.test(part)?null==prevPart?tokens.push(part):tokens.push(tokens.pop()+part):null!=prevPart&&/\s/.test(prevPart)?tokens[tokens.length-1]==prevPart?tokens.push(tokens.pop()+part):tokens.push(prevPart+part):tokens.push(part),prevPart=part}),tokens}join(tokens){return tokens.map((token,i)=>0==i?token:token.replace(/^\s+/,"")).join("")}postProcess(changes,options){if(changes&&!options.oneChangePerToken){let lastKeep=null,insertion=null,deletion=null;changes.forEach(change=>{change.added?insertion=change:deletion=change.removed?change:((insertion||deletion)&&dedupeWhitespaceInChangeObjects(lastKeep,deletion,insertion,change,options.intlSegmenter),lastKeep=change,insertion=null)}),(insertion||deletion)&&dedupeWhitespaceInChangeObjects(lastKeep,deletion,insertion,null,options.intlSegmenter)}return changes}}let wordDiff=new WordDiff;function dedupeWhitespaceInChangeObjects(startKeep,deletion,insertion,endKeep,segmenter){if(deletion&&insertion){var[oldWsPrefix,oldWsSuffix]=leadingAndTrailingWs(deletion.value,segmenter),[newWsPrefix,newWsSuffix]=leadingAndTrailingWs(insertion.value,segmenter);startKeep&&(oldWsPrefix=longestCommonPrefix(oldWsPrefix,newWsPrefix),startKeep.value=replaceSuffix(startKeep.value,newWsPrefix,oldWsPrefix),deletion.value=removePrefix(deletion.value,oldWsPrefix),insertion.value=removePrefix(insertion.value,oldWsPrefix)),endKeep&&(newWsPrefix=longestCommonSuffix(oldWsSuffix,newWsSuffix),endKeep.value=replacePrefix(endKeep.value,newWsSuffix,newWsPrefix),deletion.value=removeSuffix(deletion.value,newWsPrefix),insertion.value=removeSuffix(insertion.value,newWsPrefix))}else if(insertion){if(startKeep&&(oldWsPrefix=leadingWs(insertion.value,segmenter),insertion.value=insertion.value.substring(oldWsPrefix.length)),endKeep){let ws=leadingWs(endKeep.value,segmenter);endKeep.value=endKeep.value.substring(ws.length)}}else if(startKeep&&endKeep){var oldWsSuffix=leadingWs(endKeep.value,segmenter),[newWsSuffix,newWsPrefix]=leadingAndTrailingWs(deletion.value,segmenter),insertion=longestCommonPrefix(oldWsSuffix,newWsSuffix),oldWsPrefix=(deletion.value=removePrefix(deletion.value,insertion),longestCommonSuffix(removePrefix(oldWsSuffix,insertion),newWsPrefix));deletion.value=removeSuffix(deletion.value,oldWsPrefix),endKeep.value=replacePrefix(endKeep.value,oldWsSuffix,oldWsPrefix),startKeep.value=replaceSuffix(startKeep.value,oldWsSuffix,oldWsSuffix.slice(0,oldWsSuffix.length-oldWsPrefix.length))}else if(endKeep){newWsSuffix=leadingWs(endKeep.value,segmenter),insertion=maximumOverlap(trailingWs(deletion.value,segmenter),newWsSuffix);deletion.value=removeSuffix(deletion.value,insertion)}else if(startKeep){let overlap=maximumOverlap(trailingWs(startKeep.value,segmenter),leadingWs(deletion.value,segmenter));deletion.value=removePrefix(deletion.value,overlap)}}class WordsWithSpaceDiff extends Diff{tokenize(value){var regex=new RegExp(`(\\r?\\n)|[${extendedWordChars}]+|[^\\S\\n\\r]+|[^${extendedWordChars}]`,"ug");return value.match(regex)||[]}}let wordsWithSpaceDiff=new WordsWithSpaceDiff;function diffWordsWithSpace(oldStr,newStr,options){return wordsWithSpaceDiff.diff(oldStr,newStr,options)}class LineDiff extends Diff{constructor(){super(...arguments),this.tokenize=tokenize}equals(left,right,options){return options.ignoreWhitespace?(options.newlineIsToken&&left.includes("\n")||(left=left.trim()),options.newlineIsToken&&right.includes("\n")||(right=right.trim())):options.ignoreNewlineAtEof&&!options.newlineIsToken&&(left.endsWith("\n")&&(left=left.slice(0,-1)),right.endsWith("\n"))&&(right=right.slice(0,-1)),super.equals(left,right,options)}}let lineDiff=new LineDiff;function diffLines(oldStr,newStr,options){return lineDiff.diff(oldStr,newStr,options)}function tokenize(value,options){var retLines=[],linesAndNewlines=(value=options.stripTrailingCr?value.replace(/\r\n/g,"\n"):value).split(/(\n|\r\n)/);linesAndNewlines[linesAndNewlines.length-1]||linesAndNewlines.pop();for(let i=0;i<linesAndNewlines.length;i++){var line=linesAndNewlines[i];i%2&&!options.newlineIsToken?retLines[retLines.length-1]+=line:retLines.push(line)}return retLines}class SentenceDiff extends Diff{tokenize(value){var _a,char,result=[];let tokenStartI=0;for(let i=0;i<value.length;i++){if(i==value.length-1){result.push(value.slice(tokenStartI));break}if(("."==(char=value[i])||"!"==char||"?"==char)&&value[i+1].match(/\s/)){for(result.push(value.slice(tokenStartI,i+1)),i=tokenStartI=i+1;null!=(_a=value[i+1])&&_a.match(/\s/);)i++;result.push(value.slice(tokenStartI,i+1)),tokenStartI=i+1}}return result}}let sentenceDiff=new SentenceDiff;class CssDiff extends Diff{tokenize(value){return value.split(/([{}:;,]|\s+)/)}}let cssDiff=new CssDiff;class JsonDiff extends Diff{constructor(){super(...arguments),this.tokenize=tokenize}get useLongestToken(){return!0}castInput(value,options){let{undefinedReplacement,stringifyReplacer=(k,v)=>void 0===v?undefinedReplacement:v}=options;return"string"==typeof value?value:JSON.stringify(canonicalize(value,null,null,stringifyReplacer),null,"  ")}equals(left,right,options){return super.equals(left.replace(/,([\r\n])/g,"$1"),right.replace(/,([\r\n])/g,"$1"),options)}}let jsonDiff=new JsonDiff;function canonicalize(obj,stack,replacementStack,replacer,key){stack=stack||[],replacementStack=replacementStack||[],replacer&&(obj=replacer(void 0===key?"":key,obj));let i;for(i=0;i<stack.length;i+=1)if(stack[i]===obj)return replacementStack[i];let canonicalizedObj;if("[object Array]"===Object.prototype.toString.call(obj)){for(stack.push(obj),canonicalizedObj=new Array(obj.length),replacementStack.push(canonicalizedObj),i=0;i<obj.length;i+=1)canonicalizedObj[i]=canonicalize(obj[i],stack,replacementStack,replacer,String(i));stack.pop(),replacementStack.pop()}else if("object"==typeof(obj=obj&&obj.toJSON?obj.toJSON():obj)&&null!==obj){stack.push(obj),canonicalizedObj={},replacementStack.push(canonicalizedObj);var sortedKeys=[];let key;for(key in obj)Object.prototype.hasOwnProperty.call(obj,key)&&sortedKeys.push(key);for(sortedKeys.sort(),i=0;i<sortedKeys.length;i+=1)key=sortedKeys[i],canonicalizedObj[key]=canonicalize(obj[key],stack,replacementStack,replacer,key);stack.pop(),replacementStack.pop()}else canonicalizedObj=obj;return canonicalizedObj}class ArrayDiff extends Diff{tokenize(value){return value.slice()}join(value){return value}removeEmpty(value){return value}}let arrayDiff=new ArrayDiff;function parsePatch(uniDiff){let diffstr=uniDiff.split(/\n/),list=[],i=0;function isGitDiffHeader(line){return/^diff --git /.test(line)}function isDiffHeader(line){return isGitDiffHeader(line)||/^Index:\s/.test(line)||/^diff(?: -r \w+)+\s/.test(line)}function isFileHeader(line){return/^(---|\+\+\+)\s/.test(line)}function parseIndex(){var _a,index={hunks:[]};list.push(index);let seenDiffHeader=!1;for(;i<diffstr.length;){var line=diffstr[i];if(isFileHeader(line)||/^@@\s/.test(line))break;if(isGitDiffHeader(line)){if(seenDiffHeader)return;seenDiffHeader=!0,index.isGit=!0;var paths=(line=>{var newPath,rest=line.substring("diff --git ".length);if(rest.startsWith('"')){line=parseQuotedFileName(rest);if(null===line)return null;var afterOld=rest.substring(line.rawLength+1);let newFileName;if(afterOld.startsWith('"')){var newPath=parseQuotedFileName(afterOld);if(null===newPath)return null;newFileName=newPath.fileName}else newFileName=afterOld;return{oldFileName:line.fileName,newFileName:newFileName}}if(0<(afterOld=rest.indexOf('"')))return line=rest.substring(0,afterOld-1),null===(newPath=parseQuotedFileName(rest.substring(afterOld)))?null:{oldFileName:line,newFileName:newPath.fileName};if(rest.startsWith("a/")){var splits=[];let idx=0;for(;;){if(-1===(idx=rest.indexOf(" b/",idx+1)))break;splits.push(idx)}if(0<splits.length)return line=splits[Math.floor(splits.length/2)],{oldFileName:rest.substring(0,line),newFileName:rest.substring(line+1)}}return null})(line);for(paths&&(index.oldFileName=paths.oldFileName,index.newFileName=paths.newFileName),i++;i<diffstr.length;){var extLine=diffstr[i];if(isFileHeader(extLine)||/^@@\s/.test(extLine)||isDiffHeader(extLine))break;var renameFromMatch=/^rename from (.*)/.exec(extLine),renameFromMatch=(renameFromMatch&&(index.oldFileName="a/"+unquoteIfQuoted(renameFromMatch[1]),index.isRename=!0),/^rename to (.*)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.newFileName="b/"+unquoteIfQuoted(renameFromMatch[1]),index.isRename=!0),/^copy from (.*)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.oldFileName="a/"+unquoteIfQuoted(renameFromMatch[1]),index.isCopy=!0),/^copy to (.*)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.newFileName="b/"+unquoteIfQuoted(renameFromMatch[1]),index.isCopy=!0),/^new file mode (\d+)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.isCreate=!0,index.newMode=renameFromMatch[1]),/^deleted file mode (\d+)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.isDelete=!0,index.oldMode=renameFromMatch[1]),/^old mode (\d+)/.exec(extLine)),renameFromMatch=(renameFromMatch&&(index.oldMode=renameFromMatch[1]),/^new mode (\d+)/.exec(extLine));renameFromMatch&&(index.newMode=renameFromMatch[1]),/^Binary files /.test(extLine)&&(index.isBinary=!0),i++}}else{if(isDiffHeader(line)){if(seenDiffHeader)return;seenDiffHeader=!0;paths=/^(?:Index:|diff(?: -r \w+)+)\s+/.exec(line);paths&&(index.index=line.substring(paths[0].length).trim())}i++}}if(parseFileHeader(index),parseFileHeader(index),void 0===index.oldFileName!=(void 0===index.newFileName))throw new Error("Missing "+(void 0!==index.oldFileName?'"+++ ..."':'"--- ..."')+" file header for "+(null!=(_a=index.oldFileName)?_a:index.newFileName));for(;i<diffstr.length;){let line=diffstr[i];if(isDiffHeader(line)||isFileHeader(line)||/^===================================================================/.test(line))break;/^@@\s/.test(line)?index.hunks.push((()=>{var chunkHeaderIndex=i,chunkHeaderLine=diffstr[i++],hunk={oldStart:+(chunkHeaderLine=chunkHeaderLine.split(/@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/))[1],oldLines:void 0===chunkHeaderLine[2]?1:+chunkHeaderLine[2],newStart:+chunkHeaderLine[3],newLines:void 0===chunkHeaderLine[4]?1:+chunkHeaderLine[4],lines:[]};0===hunk.oldLines&&(hunk.oldStart+=1),0===hunk.newLines&&(hunk.newStart+=1);let addCount=0,removeCount=0;for(;i<diffstr.length&&(removeCount<hunk.oldLines||addCount<hunk.newLines||null!=(_a=diffstr[i])&&_a.startsWith("\\"));i++){var _a=0==diffstr[i].length&&i!=diffstr.length-1?" ":diffstr[i][0];if("+"!==_a&&"-"!==_a&&" "!==_a&&"\\"!==_a)throw new Error(`Hunk at line ${chunkHeaderIndex+1} contained invalid line `+diffstr[i]);hunk.lines.push(diffstr[i]),"+"===_a?addCount++:"-"===_a?removeCount++:" "===_a&&(addCount++,removeCount++)}if(addCount||1!==hunk.newLines||(hunk.newLines=0),removeCount||1!==hunk.oldLines||(hunk.oldLines=0),addCount!==hunk.newLines)throw new Error("Added line count did not match for hunk at line "+(chunkHeaderIndex+1));if(removeCount!==hunk.oldLines)throw new Error("Removed line count did not match for hunk at line "+(chunkHeaderIndex+1));if(i<diffstr.length&&diffstr[i]&&/^[+ -]/.test(diffstr[i])&&!isFileHeader(diffstr[i]))throw new Error("Hunk at line "+(chunkHeaderIndex+1)+" has more lines than expected (expected "+hunk.oldLines+" old lines and "+hunk.newLines+" new lines)");return hunk})()):i++}}function unquoteIfQuoted(s){if(s.startsWith('"')){var parsed=parseQuotedFileName(s);if(parsed)return parsed.fileName}return s}function parseQuotedFileName(s){if(s.startsWith('"')){let result="",j=1;for(;j<s.length;){if('"'===s[j])return{fileName:result,rawLength:j+1};if("\\"===s[j]&&j+1<s.length)switch(s[++j]){case"a":result+="";break;case"b":result+="\b";break;case"f":result+="\f";break;case"n":result+="\n";break;case"r":result+="\r";break;case"t":result+="\t";break;case"v":result+="\v";break;case"\\":result+="\\";break;case'"':result+='"';break;case"0":case"1":case"2":case"3":case"4":case"5":case"6":case"7":if(j+2>=s.length||s[j+1]<"0"||"7"<s[j+1]||s[j+2]<"0"||"7"<s[j+2])return null;var bytes=[parseInt(s.substring(j,j+3),8)];for(j+=3;"\\"===s[j]&&"0"<=s[j+1]&&s[j+1]<="7";){if(j+3>=s.length||s[j+2]<"0"||"7"<s[j+2]||s[j+3]<"0"||"7"<s[j+3])return null;bytes.push(parseInt(s.substring(j+1,j+4),8)),j+=4}result+=new TextDecoder("utf-8").decode(new Uint8Array(bytes));continue;default:return null}else result+=s[j];j++}}return null}function parseFileHeader(index){var fileHeaderMatch=/^(---|\+\+\+)\s+/.exec(diffstr[i]);if(fileHeaderMatch){var fileHeaderMatch=fileHeaderMatch[1],data=diffstr[i].substring(3).trim().split("\t",2),header=(data[1]||"").trim();let fileName=data[0];fileName=fileName.startsWith('"')?unquoteIfQuoted(fileName):fileName.replace(/\\\\/g,"\\"),"---"===fileHeaderMatch?(index.oldFileName=fileName,index.oldHeader=header):(index.newFileName=fileName,index.newHeader=header),i++}}for(;i<diffstr.length;)parseIndex();return list}function applyPatch(source,patch,options={}){let patches;if(1<(patches="string"==typeof patch?parsePatch(patch):Array.isArray(patch)?patch:[patch]).length)throw new Error("applyPatch only works with a single input.");return((source,patch,options={})=>{!options.autoConvertLineEndings&&null!=options.autoConvertLineEndings||((string=>string.includes("\r\n")&&!string.startsWith("\n")&&!string.match(/[^\r]\n/))(source)&&(patch=>!(patch=Array.isArray(patch)?patch:[patch]).some(index=>index.hunks.some(hunk=>hunk.lines.some(line=>!line.startsWith("\\")&&line.endsWith("\r")))))(patch)?patch=function unixToWin(patch){return Array.isArray(patch)?patch.map(p=>unixToWin(p)):Object.assign(Object.assign({},patch),{hunks:patch.hunks.map(hunk=>Object.assign(Object.assign({},hunk),{lines:hunk.lines.map((line,i)=>line.startsWith("\\")||line.endsWith("\r")||null!=(i=hunk.lines[i+1])&&i.startsWith("\\")?line:line+"\r")}))})}(patch):(string=>!string.includes("\r\n")&&string.includes("\n"))(source)&&(patch=>(patch=Array.isArray(patch)?patch:[patch]).some(index=>index.hunks.some(hunk=>hunk.lines.some(line=>line.endsWith("\r"))))&&patch.every(index=>index.hunks.every(hunk=>hunk.lines.every((line,i)=>line.startsWith("\\")||line.endsWith("\r")||(null==(line=hunk.lines[i+1])?void 0:line.startsWith("\\"))))))(patch)&&(patch=function winToUnix(patch){return Array.isArray(patch)?patch.map(p=>winToUnix(p)):Object.assign(Object.assign({},patch),{hunks:patch.hunks.map(hunk=>Object.assign(Object.assign({},hunk),{lines:hunk.lines.map(line=>line.endsWith("\r")?line.substring(0,line.length-1):line)}))})}(patch)));let lines=source.split("\n"),hunks=patch.hunks,compareLine=options.compareLine||((lineNumber,line,operation,patchContent)=>line===patchContent),fuzzFactor=options.fuzzFactor||0,minLine=0;if(fuzzFactor<0||!Number.isInteger(fuzzFactor))throw new Error("fuzzFactor must be a non-negative integer");if(!hunks.length)return source;let prevLine="",removeEOFNL=!1,addEOFNL=!1;for(let i=0;i<hunks[hunks.length-1].lines.length;i++){var line=hunks[hunks.length-1].lines[i];"\\"==line[0]&&("+"==prevLine[0]?removeEOFNL=!0:"-"==prevLine[0]&&(addEOFNL=!0)),prevLine=line}if(removeEOFNL){if(addEOFNL){if(!fuzzFactor&&""==lines[lines.length-1])return!1}else if(""==lines[lines.length-1])lines.pop();else if(!fuzzFactor)return!1}else if(addEOFNL)if(""!=lines[lines.length-1])lines.push("");else if(!fuzzFactor)return!1;let resultLines=[],prevHunkOffset=0;for(let i=0;i<hunks.length;i++){var hunk=hunks[i];let hunkResult;var maxLine=lines.length-hunk.oldLines+fuzzFactor;let toPos;for(let maxErrors=0;maxErrors<=fuzzFactor;maxErrors++){for(var iterator=((start,minLine,maxLine)=>{let wantForward=!0,backwardExhausted=!1,forwardExhausted=!1,localOffset=1;return function iterator(){if(wantForward&&!forwardExhausted){if(backwardExhausted?localOffset++:wantForward=!1,start+localOffset<=maxLine)return start+localOffset;forwardExhausted=!0}if(!backwardExhausted)return forwardExhausted||(wantForward=!0),minLine<=start-localOffset?start-localOffset++:(backwardExhausted=!0,iterator())}})(toPos=hunk.oldStart+prevHunkOffset-1,minLine,maxLine);void 0!==toPos&&!(hunkResult=function applyHunk(hunkLines,toPos,maxErrors,hunkLinesI=0,lastContextLineMatched=!0,patchedLines=[],patchedLinesLength=0){let nConsecutiveOldContextLines=0,nextContextLineMustMatch=!1;for(;hunkLinesI<hunkLines.length;hunkLinesI++){var operation=0<(hunkLine=hunkLines[hunkLinesI]).length?hunkLine[0]:" ",hunkLine=0<hunkLine.length?hunkLine.substr(1):hunkLine;if("-"===operation){if(!compareLine(toPos+1,lines[toPos],operation,hunkLine))return maxErrors&&null!=lines[toPos]?(patchedLines[patchedLinesLength]=lines[toPos],applyHunk(hunkLines,toPos+1,maxErrors-1,hunkLinesI,!1,patchedLines,patchedLinesLength+1)):null;toPos++,nConsecutiveOldContextLines=0}if("+"===operation){if(!lastContextLineMatched)return null;patchedLines[patchedLinesLength]=hunkLine,patchedLinesLength++,nConsecutiveOldContextLines=0,nextContextLineMustMatch=!0}if(" "===operation){if(nConsecutiveOldContextLines++,patchedLines[patchedLinesLength]=lines[toPos],!compareLine(toPos+1,lines[toPos],operation,hunkLine))return nextContextLineMustMatch||!maxErrors?null:lines[toPos]&&(applyHunk(hunkLines,toPos+1,maxErrors-1,hunkLinesI+1,!1,patchedLines,patchedLinesLength+1)||applyHunk(hunkLines,toPos+1,maxErrors-1,hunkLinesI,!1,patchedLines,patchedLinesLength+1))||applyHunk(hunkLines,toPos,maxErrors-1,hunkLinesI+1,!1,patchedLines,patchedLinesLength);patchedLinesLength++,lastContextLineMatched=!0,nextContextLineMustMatch=!1,toPos++}}return patchedLinesLength-=nConsecutiveOldContextLines,toPos-=nConsecutiveOldContextLines,patchedLines.length=patchedLinesLength,{patchedLines:patchedLines,oldLineLastI:toPos-1}}(hunk.lines,toPos,maxErrors));toPos=iterator());if(hunkResult)break}if(!hunkResult)return!1;for(let i=minLine;i<toPos;i++)resultLines.push(lines[i]);for(let i=0;i<hunkResult.patchedLines.length;i++){var line=hunkResult.patchedLines[i];resultLines.push(line)}minLine=hunkResult.oldLineLastI+1,prevHunkOffset=toPos+1-hunk.oldStart}for(let i=minLine;i<lines.length;i++)resultLines.push(lines[i]);return resultLines.join("\n")})(source,patches[0],options)}function swapPrefix(fileName){return void 0===fileName||"/dev/null"===fileName?fileName:fileName.startsWith("a/")?"b/"+fileName.slice(2):fileName.startsWith("b/")?"a/"+fileName.slice(2):fileName}function quoteFileNameIfNeeded(s){if(!(s=>{for(let i=0;i<s.length;i++)if(s[i]<" "||"~"<s[i]||'"'===s[i]||"\\"===s[i])return 1})(s))return s;let result='"';var bytes=(new TextEncoder).encode(s);let i=0;for(;i<bytes.length;){var b=bytes[i];result+=7===b?"\\a":8===b?"\\b":9===b?"\\t":10===b?"\\n":11===b?"\\v":12===b?"\\f":13===b?"\\r":34===b?'\\"':92===b?"\\\\":32<=b&&b<=126?String.fromCharCode(b):"\\"+b.toString(8).padStart(3,"0"),i++}return result+='"'}let INCLUDE_HEADERS={includeIndex:!0,includeUnderline:!0,includeFileHeaders:!0};function structuredPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,options){let optionsObj,context=(void 0===(optionsObj=options?"function"==typeof options?{callback:options}:options:{}).context&&(optionsObj.context=4),optionsObj.context);if(optionsObj.newlineIsToken)throw new Error("newlineIsToken may not be used with patch-generation functions, only with diffing functions");if(!optionsObj.callback)return diffLinesResultToPatch(diffLines(oldStr,newStr,optionsObj));{let callback=optionsObj.callback;diffLines(oldStr,newStr,Object.assign(Object.assign({},optionsObj),{callback:diff=>{diff=diffLinesResultToPatch(diff);callback(diff)}}))}function diffLinesResultToPatch(diff){if(diff){diff.push({value:"",lines:[]});var hunks=[];let oldRangeStart=0,newRangeStart=0,curRange=[],oldLine=1,newLine=1;for(let i=0;i<diff.length;i++){var line,current=diff[i],lines=current.lines||(text=>{var hasTrailingNl=text.endsWith("\n"),text=text.split("\n").map(line=>line+"\n");return hasTrailingNl?text.pop():text.push(text.pop().slice(0,-1)),text})(current.value);if(current.lines=lines,current.added||current.removed){oldRangeStart||(prev=diff[i-1],oldRangeStart=oldLine,newRangeStart=newLine,prev&&(curRange=0<context?contextLines(prev.lines.slice(-context)):[],oldRangeStart-=curRange.length,newRangeStart-=curRange.length));for(line of lines)curRange.push((current.added?"+":"-")+line);current.added?newLine+=lines.length:oldLine+=lines.length}else{if(oldRangeStart)if(lines.length<=2*context&&i<diff.length-2)for(let line of contextLines(lines))curRange.push(line);else{var prev=Math.min(lines.length,context);for(let line of contextLines(lines.slice(0,prev)))curRange.push(line);var hunk={oldStart:oldRangeStart,oldLines:oldLine-oldRangeStart+prev,newStart:newRangeStart,newLines:newLine-newRangeStart+prev,lines:curRange};hunks.push(hunk),oldRangeStart=0,newRangeStart=0,curRange=[]}oldLine+=lines.length,newLine+=lines.length}}for(let hunk of hunks)for(let i=0;i<hunk.lines.length;i++)hunk.lines[i].endsWith("\n")?hunk.lines[i]=hunk.lines[i].slice(0,-1):(hunk.lines.splice(i+1,0,"\\ No newline at end of file"),i++);return{oldFileName:oldFileName,newFileName:newFileName,oldHeader:oldHeader,newHeader:newHeader,hunks:hunks};function contextLines(lines){return lines.map(function(entry){return" "+entry})}}}}function formatPatch(patch,headerOptions){if(headerOptions=headerOptions||INCLUDE_HEADERS,Array.isArray(patch)){if(1<patch.length&&!headerOptions.includeFileHeaders&&!patch.every(p=>p.isGit))throw new Error("Cannot omit file headers on a multi-file patch. (The result would be unparseable; how would a tool trying to apply the patch know which changes are to which file?)");return patch.map(p=>formatPatch(p,headerOptions)).join("\n")}var ret=[];if(patch.isGit){if(headerOptions=INCLUDE_HEADERS,!patch.oldFileName)throw new Error("oldFileName must be specified for Git patches");if(!patch.newFileName)throw new Error("newFileName must be specified for Git patches");let gitOldName=patch.oldFileName,gitNewName=patch.newFileName;patch.isCreate&&"/dev/null"===gitOldName?gitOldName=gitNewName.replace(/^b\//,"a/"):patch.isDelete&&"/dev/null"===gitNewName&&(gitNewName=gitOldName.replace(/^a\//,"b/")),ret.push("diff --git "+quoteFileNameIfNeeded(gitOldName)+" "+quoteFileNameIfNeeded(gitNewName)),patch.isDelete&&ret.push("deleted file mode "+(null!=(_a=patch.oldMode)?_a:"100644")),patch.isCreate&&ret.push("new file mode "+(null!=(_a=patch.newMode)?_a:"100644")),patch.oldMode&&patch.newMode&&!patch.isDelete&&!patch.isCreate&&(ret.push("old mode "+patch.oldMode),ret.push("new mode "+patch.newMode)),patch.isRename&&(ret.push("rename from "+quoteFileNameIfNeeded((null!=(_a=patch.oldFileName)?_a:"").replace(/^a\//,""))),ret.push("rename to "+quoteFileNameIfNeeded((null!=(_a=patch.newFileName)?_a:"").replace(/^b\//,"")))),patch.isCopy&&(ret.push("copy from "+quoteFileNameIfNeeded((null!=(_a=patch.oldFileName)?_a:"").replace(/^a\//,""))),ret.push("copy to "+quoteFileNameIfNeeded((null!=(_a=patch.newFileName)?_a:"").replace(/^b\//,""))))}else headerOptions.includeIndex&&patch.oldFileName==patch.newFileName&&void 0!==patch.oldFileName&&ret.push("Index: "+patch.oldFileName),headerOptions.includeUnderline&&ret.push("===================================================================");var _a=0<patch.hunks.length;!headerOptions.includeFileHeaders||void 0===patch.oldFileName||void 0===patch.newFileName||patch.isGit&&!_a||(ret.push("--- "+quoteFileNameIfNeeded(patch.oldFileName)+(patch.oldHeader?"\t"+patch.oldHeader:"")),ret.push("+++ "+quoteFileNameIfNeeded(patch.newFileName)+(patch.newHeader?"\t"+patch.newHeader:"")));for(let i=0;i<patch.hunks.length;i++){var line,hunk=patch.hunks[i],oldStart=0===hunk.oldLines?hunk.oldStart-1:hunk.oldStart,newStart=0===hunk.newLines?hunk.newStart-1:hunk.newStart;ret.push("@@ -"+oldStart+","+hunk.oldLines+" +"+newStart+","+hunk.newLines+" @@");for(line of hunk.lines)ret.push(line)}return ret.join("\n")+"\n"}function createTwoFilesPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,options){if(null!=(options="function"==typeof options?{callback:options}:options)&&options.callback){let callback=options.callback;structuredPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,Object.assign(Object.assign({},options),{callback:patchObj=>{patchObj?callback(formatPatch(patchObj,options.headerOptions)):callback(void 0)}}))}else{oldFileName=structuredPatch(oldFileName,newFileName,oldStr,newStr,oldHeader,newHeader,options);if(oldFileName)return formatPatch(oldFileName,null==options?void 0:options.headerOptions)}}exports.Diff=Diff,exports.FILE_HEADERS_ONLY={includeIndex:!1,includeUnderline:!1,includeFileHeaders:!0},exports.INCLUDE_HEADERS=INCLUDE_HEADERS,exports.OMIT_HEADERS={includeIndex:!1,includeUnderline:!1,includeFileHeaders:!1},exports.applyPatch=applyPatch,exports.applyPatches=function(uniDiff,options){let spDiff="string"==typeof uniDiff?parsePatch(uniDiff):uniDiff,currentIndex=0;!function processIndex(){let index=spDiff[currentIndex++];if(!index)return options.complete();options.loadFile(index,function(err,data){if(err)return options.complete(err);err=applyPatch(data,index,options),options.patched(index,err,function(err){if(err)return options.complete(err);processIndex()})})}()},exports.arrayDiff=arrayDiff,exports.canonicalize=canonicalize,exports.characterDiff=characterDiff,exports.convertChangesToDMP=function(changes){var ret=[];let change,operation;for(let i=0;i<changes.length;i++)change=changes[i],operation=change.added?1:change.removed?-1:0,ret.push([operation,change.value]);return ret},exports.convertChangesToXML=function(changes){var ret=[];for(let i=0;i<changes.length;i++){var change=changes[i];change.added?ret.push("<ins>"):change.removed&&ret.push("<del>"),ret.push((s=>{let n=s;return n=(n=(n=(n=n.replace(/&/g,"&amp;")).replace(/</g,"&lt;")).replace(/>/g,"&gt;")).replace(/"/g,"&quot;")})(change.value)),change.added?ret.push("</ins>"):change.removed&&ret.push("</del>")}return ret.join("")},exports.createPatch=function(fileName,oldStr,newStr,oldHeader,newHeader,options){return createTwoFilesPatch(fileName,fileName,oldStr,newStr,oldHeader,newHeader,options)},exports.createTwoFilesPatch=createTwoFilesPatch,exports.cssDiff=cssDiff,exports.diffArrays=function(oldArr,newArr,options){return arrayDiff.diff(oldArr,newArr,options)},exports.diffChars=function(oldStr,newStr,options){return characterDiff.diff(oldStr,newStr,options)},exports.diffCss=function(oldStr,newStr,options){return cssDiff.diff(oldStr,newStr,options)},exports.diffJson=function(oldStr,newStr,options){return jsonDiff.diff(oldStr,newStr,options)},exports.diffLines=diffLines,exports.diffSentences=function(oldStr,newStr,options){return sentenceDiff.diff(oldStr,newStr,options)},exports.diffTrimmedLines=function(oldStr,newStr,options){return options=((options,defaults)=>{if("function"==typeof options)defaults.callback=options;else if(options)for(var name in options)Object.prototype.hasOwnProperty.call(options,name)&&(defaults[name]=options[name]);return defaults})(options,{ignoreWhitespace:!0}),lineDiff.diff(oldStr,newStr,options)},exports.diffWords=function(oldStr,newStr,options){return null==(null==options?void 0:options.ignoreWhitespace)||options.ignoreWhitespace?wordDiff.diff(oldStr,newStr,options):diffWordsWithSpace(oldStr,newStr,options)},exports.diffWordsWithSpace=diffWordsWithSpace,exports.formatPatch=formatPatch,exports.jsonDiff=jsonDiff,exports.lineDiff=lineDiff,exports.parsePatch=parsePatch,exports.reversePatch=function reversePatch(structuredPatch){var reversed;return Array.isArray(structuredPatch)?structuredPatch.map(patch=>reversePatch(patch)).reverse():(reversed=Object.assign(Object.assign({},structuredPatch),{oldFileName:structuredPatch.isGit?swapPrefix(structuredPatch.newFileName):structuredPatch.newFileName,oldHeader:structuredPatch.newHeader,newFileName:structuredPatch.isGit?swapPrefix(structuredPatch.oldFileName):structuredPatch.oldFileName,newHeader:structuredPatch.oldHeader,oldMode:structuredPatch.newMode,newMode:structuredPatch.oldMode,isCreate:structuredPatch.isDelete,isDelete:structuredPatch.isCreate,hunks:structuredPatch.hunks.map(hunk=>({oldLines:hunk.newLines,oldStart:hunk.newStart,newLines:hunk.oldLines,newStart:hunk.oldStart,lines:hunk.lines.map(l=>l.startsWith("-")?"+"+l.slice(1):l.startsWith("+")?"-"+l.slice(1):l)}))}),structuredPatch.isCopy&&(reversed.newFileName="/dev/null",reversed.newHeader=void 0,reversed.isDelete=!0,delete reversed.isCreate,delete reversed.isCopy,delete reversed.isRename,reversed.hunks=[]),reversed)},exports.sentenceDiff=sentenceDiff,exports.structuredPatch=structuredPatch,exports.wordDiff=wordDiff,exports.wordsWithSpaceDiff=wordsWithSpaceDiff});
+</script>
+<script>
+// redline-anywhere — v0 demo engine + overlay (single-file, no build step)
+//
+// page-freeze model: the sample article's initial HTML is frozen as the
+// "original"; the article becomes contenteditable and the diff between the
+// frozen original and the live edited copy IS the annotation, rendered
+// just-in-time with the vendored jsdiff above.
+//
+// modules (all under window.Redline):
+//   Redline.granularity — smart diff pipeline: word-anchor -> run-merge -> char-refine
+//   Redline.anchors     — quote+context comment anchors with fuzzy re-anchor
+//   Redline.core        — caret map, debounce/IME reducer, undo stack,
+//                         attribution compose, block pairing, render engine
+//   Redline.store       — localStorage snapshot chain + comments + export/import
+//   Redline.overlay     — shadow-DOM toolbar / rail / popovers bootstrap
+(() => {
+  "use strict";
+  if (typeof Diff === "undefined") {
+    console.error("[redline] inlined jsdiff missing");
+    return;
+  }
+
+  // =========================================================================
+  // Redline.granularity — smart display granularity (pure pipeline over jsdiff)
+  // stage 1 word-anchor (diffWordsWithSpace) -> stage 2 run-merge (absorb
+  // trivial equal slivers flanked by changes; collapse each change group to
+  // one del + one ins) -> stage 3 char-refine (short, similar, whitespace-free
+  // del/ins pairs re-diff with diffChars so typo fixes render surgically).
+  //
+  // token-stream invariant (required by the renderer's offset bookkeeping):
+  // concat(removed values + equal values) === original text, and
+  // concat(added values + equal values) === edited text, in stream order.
+  const granularity = (() => {
+    // pinned judgment constants
+    const SLIVER_MAX_NONSPACE = 3;   // equal runs with <= this many non-space chars are absorbable
+    const REFINE_MAX_LEN = 25;       // char-refine only when both sides are <= this long...
+    const REFINE_MIN_OVERLAP = 0.6;  // ...and overlap = equalChars / max(lenA, lenB) >= this
+
+    const isChange = (t) => !!(t.added || t.removed);
+    const nonSpace = (s) => s.replace(/\s/g, "").length;
+    const isSliver = (t) => !isChange(t) && nonSpace(t.value) <= SLIVER_MAX_NONSPACE;
+
+    // stage 2: collapse each maximal group of changes-plus-absorbed-slivers
+    // into one del token + one ins token. an equal run is absorbed only when
+    // it is a sliver AND flanked by changes on both sides.
+    const mergeRuns = (toks) => {
+      const out = [];
+      let i = 0;
+      while (i < toks.length) {
+        if (!isChange(toks[i])) { out.push(toks[i]); i++; continue; }
+        let del = "", ins = "", j = i, absorbed = false;
+        while (j < toks.length) {
+          const t = toks[j];
+          if (isChange(t)) {
+            if (t.removed) del += t.value; else ins += t.value;
+            j++;
+          } else if (isSliver(t) && j + 1 < toks.length && isChange(toks[j + 1])) {
+            del += t.value; ins += t.value; j++;   // absorbed: lives on both sides
+            absorbed = true;
+          } else break;
+        }
+        // groups that absorbed a sliver span multiple words: mark them so
+        // stage 3 never char-refines a merged phrase back into confetti
+        if (del) out.push(absorbed ? { value: del, removed: true, merged: true }
+                                   : { value: del, removed: true });
+        if (ins) out.push(absorbed ? { value: ins, added: true, merged: true }
+                                   : { value: ins, added: true });
+        i = j;
+      }
+      return out;
+    };
+
+    // stage 3 predicate: char-overlap ratio = equal chars of diffChars(a, b)
+    // over max(len) — the symmetric 2*eq/(lenA+lenB) form re-fragments real
+    // word rewrites and was rejected when this pipeline was validated.
+    const charOverlap = (a, b, diffChars) => {
+      if (!a.length || !b.length) return 0;
+      let eq = 0;
+      for (const t of diffChars(a, b)) if (!isChange(t)) eq += t.value.length;
+      return eq / Math.max(a.length, b.length);
+    };
+
+    // char-refine is for IN-WORD fixes only: never on merged phrase groups,
+    // and never across whitespace (word anchoring guarantees a true typo pair
+    // is a single whitespace-free token on each side)
+    const shouldRefine = (delTok, insTok, diffChars) => {
+      if (delTok.merged || insTok.merged) return false;
+      const del = delTok.value, ins = insTok.value;
+      if (/\s/.test(del) || /\s/.test(ins)) return false;
+      return del.length <= REFINE_MAX_LEN && ins.length <= REFINE_MAX_LEN &&
+        charOverlap(del, ins, diffChars) >= REFINE_MIN_OVERLAP;
+    };
+
+    // full pipeline: word tokens -> merged runs -> per-pair char refinement
+    const smartDiff = (oldText, newText, D) => {
+      const merged = mergeRuns(D.diffWordsWithSpace(oldText, newText));
+      const out = [];
+      for (let i = 0; i < merged.length; i++) {
+        const t = merged[i];
+        const n = merged[i + 1];
+        if (t.removed && n && n.added) {
+          if (shouldRefine(t, n, D.diffChars))
+            out.push(...D.diffChars(t.value, n.value));
+          else { out.push(t); out.push(n); }
+          i++;
+        } else out.push(t);
+      }
+      return out;
+    };
+
+    return {
+      SLIVER_MAX_NONSPACE, REFINE_MAX_LEN, REFINE_MIN_OVERLAP,
+      isChange, isSliver, mergeRuns, charOverlap, shouldRefine, smartDiff,
+    };
+  })();
+
+  // =========================================================================
+  // Redline.anchors — quote+context comment anchors (pure module)
+  // extraction (selection text + <=32-char prefix/suffix + blockHint) and
+  // re-anchoring (exact-near-hint -> exact-anywhere -> whitespace-normalized
+  // fuzzy -> orphan). operates entirely in EDITED-TEXT space: callers pass
+  // block texts with del-island text already excluded, so anchors never see
+  // redline residue. fuzzy similarity is a char-bigram dice coefficient —
+  // position-independent, cheap, good enough to separate "lightly edited
+  // quote" from "heavy rewrite".
+  const anchors = (() => {
+    // pinned judgment constants
+    const CTX_MAX = 32;          // prefix/suffix capture length
+    const HINT_RADIUS = 2;       // "near hint" = within this many blocks
+    const HINT_CTX_MIN = 0.5;    // near-hint exact match must keep >= half its context
+    const FUZZY_MIN_SIM = 0.6;   // dice similarity floor for the fuzzy stage
+    const FUZZY_MIN_LEN = 4;     // quotes shorter than this never fuzzy-match
+
+    const makeAnchor = (blockTexts, blockIdx, start, end) => {
+      const t = blockTexts[blockIdx];
+      if (t === undefined || start < 0 || end > t.length || start >= end)
+        throw new Error("makeAnchor: bad selection");
+      return {
+        exact: t.slice(start, end),
+        prefix: t.slice(Math.max(0, start - CTX_MAX), start),
+        suffix: t.slice(end, end + CTX_MAX),
+        blockHint: blockIdx,
+      };
+    };
+
+    const occurrences = (hay, needle) => {
+      const out = [];
+      if (!needle) return out;
+      let i = hay.indexOf(needle);
+      while (i >= 0) { out.push(i); i = hay.indexOf(needle, i + 1); }
+      return out;
+    };
+
+    // contiguous context agreement around an occurrence, 0..1 — a contiguous
+    // run outward from the occurrence, NOT a bag of chars (bag scoring lets
+    // shuffled contexts tie with intact ones)
+    const ctxScore = (text, start, end, prefix, suffix) => {
+      const denom = prefix.length + suffix.length;
+      if (!denom) return 1;
+      let m = 0;
+      for (let i = 1; i <= prefix.length; i++) {
+        if (text[start - i] === prefix[prefix.length - i]) m++; else break;
+      }
+      for (let i = 0; i < suffix.length; i++) {
+        if (text[end + i] === suffix[i]) m++; else break;
+      }
+      return m / denom;
+    };
+
+    // whitespace-normalize with an index map back into the raw string
+    const normalize = (s) => {
+      let text = "";
+      const map = [];
+      let wsStart = -1, started = false;
+      for (let k = 0; k < s.length; k++) {
+        const c = s[k];
+        if (/\s/.test(c)) { if (wsStart < 0) wsStart = k; continue; }
+        if (wsStart >= 0 && started) { text += " "; map.push(wsStart); }
+        wsStart = -1;
+        text += c; map.push(k);
+        started = true;
+      }
+      return { text, map };
+    };
+
+    // char-bigram dice similarity, 0..1 (multiset intersection)
+    const bigrams = (s) => {
+      const m = new Map();
+      for (let i = 0; i < s.length - 1; i++) {
+        const b = s.slice(i, i + 2);
+        m.set(b, (m.get(b) || 0) + 1);
+      }
+      return m;
+    };
+    const dice = (a, b) => {
+      if (a === b) return a.length ? 1 : 0;
+      if (a.length < 2 || b.length < 2) return 0;
+      const A = bigrams(a), B = bigrams(b);
+      let inter = 0, an = 0, bn = 0;
+      for (const [g, c] of A) { an += c; if (B.has(g)) inter += Math.min(c, B.get(g)); }
+      for (const c of B.values()) bn += c;
+      return (2 * inter) / (an + bn);
+    };
+
+    // returns {blockIdx, start, end, method: "exact-hint"|"exact"|"fuzzy", sim}
+    // in edited-text space, or null (orphan — never a wrong span).
+    const reanchor = (anchor, blockTexts) => {
+      const { exact, prefix, suffix, blockHint } = anchor;
+      if (!exact) return null;
+
+      const cands = [];
+      for (let bi = 0; bi < blockTexts.length; bi++) {
+        for (const pos of occurrences(blockTexts[bi], exact)) {
+          cands.push({
+            blockIdx: bi, start: pos, end: pos + exact.length,
+            ctx: ctxScore(blockTexts[bi], pos, pos + exact.length, prefix, suffix),
+            dist: Math.abs(bi - blockHint),
+          });
+        }
+      }
+      // context beats hint proximity: two identical sentences in different
+      // blocks resolve by their surroundings first, hint only breaks ties
+      const byBest = (a, b) => (b.ctx - a.ctx) || (a.dist - b.dist) || (a.start - b.start);
+      const near = cands.filter((c) => c.dist <= HINT_RADIUS && c.ctx >= HINT_CTX_MIN)
+        .sort(byBest);
+      if (near.length) {
+        const c = near[0];
+        return { blockIdx: c.blockIdx, start: c.start, end: c.end, method: "exact-hint", sim: 1 };
+      }
+      if (cands.length) {
+        const c = cands.sort(byBest)[0];
+        return { blockIdx: c.blockIdx, start: c.start, end: c.end, method: "exact", sim: 1 };
+      }
+
+      // fuzzy: sliding bigram-dice windows over each block's normalized text,
+      // context as a tiebreaker, hint as a nudge
+      const A = normalize(exact);
+      if (A.text.length < FUZZY_MIN_LEN) return null;
+      const Ap = normalize(prefix), As = normalize(suffix);
+      const L = A.text.length;
+      let best = null;
+      for (let bi = 0; bi < blockTexts.length; bi++) {
+        const N = normalize(blockTexts[bi]);
+        if (!N.text.length) continue;
+        const lens = [...new Set([Math.round(L * 0.8), L, Math.round(L * 1.25)])]
+          .filter((l) => l >= 2 && l <= N.text.length);
+        const step = Math.max(1, Math.floor(L / 10));
+        const distPen = 0.02 * Math.min(Math.abs(bi - blockHint), 5);
+        const consider = (i, len) => {
+          if (i < 0 || len < 2 || i + len > N.text.length) return;
+          const sim = dice(N.text.slice(i, i + len), A.text);
+          if (sim < FUZZY_MIN_SIM) return;
+          const cp = Ap.text ? dice(N.text.slice(Math.max(0, i - Ap.text.length), i), Ap.text) : 1;
+          const cs = As.text ? dice(N.text.slice(i + len, i + len + As.text.length), As.text) : 1;
+          const score = sim + 0.1 * (cp + cs) / 2 - distPen;
+          if (!best || score > best.score)
+            best = { score, sim, bi, i, len, N };
+        };
+        for (const len of lens)
+          for (let i = 0; i + len <= N.text.length; i += step) consider(i, len);
+        // seed candidates where the normalized context matches exactly
+        if (Ap.text)
+          for (const p of occurrences(N.text, Ap.text)) consider(p + Ap.text.length, L);
+        if (As.text)
+          for (const p of occurrences(N.text, As.text)) consider(p - L, L);
+      }
+      if (!best) return null;
+      // local refinement: hill-climb the window edges (the slide is strided)
+      const { N } = best;
+      const stride = Math.max(1, Math.floor(L / 10));
+      for (let di = -stride; di <= stride; di++)
+        for (let dl = -3; dl <= 3; dl++) {
+          const i = best.i + di, len = best.len + dl;
+          if (i < 0 || len < 2 || i + len > N.text.length) continue;
+          const sim = dice(N.text.slice(i, i + len), A.text);
+          if (sim > best.sim) best = { ...best, sim, i, len };
+        }
+      if (best.sim < FUZZY_MIN_SIM) return null;
+      const rawStart = N.map[best.i];
+      const rawEnd = N.map[best.i + best.len - 1] + 1;
+      return { blockIdx: best.bi, start: rawStart, end: rawEnd, method: "fuzzy", sim: best.sim };
+    };
+
+    return {
+      CTX_MAX, HINT_RADIUS, HINT_CTX_MIN, FUZZY_MIN_SIM, FUZZY_MIN_LEN,
+      makeAnchor, reanchor, normalize, dice, ctxScore, occurrences,
+    };
+  })();
+
+  // =========================================================================
+  // Redline.core — block model, caret map, reducer, undo, attribution, engine
+  const core = (() => {
+    const BLOCK_SEL = "p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,pre,td,th";
+    const SIM_THRESHOLD = 0.35; // word-jaccard: below this a block pair is "wildly dissimilar"
+    const WINDOW = 2;           // block-pairing realign lookahead
+    const DEBOUNCE_MS = 400;    // live re-diff debounce
+    const NS = "redline.anywhere.demo.";
+
+    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
+    const nowSec = () => Math.floor(Date.now() / 1000);
+
+    // ---- authors: normalization, hues, identity ----
+    const AUTHOR_COLORS = {};   // ins hues (del stays the red)
+    const PALETTE = ["#188038", "#1a73e8", "#9334e6", "#e37400", "#007b83", "#b80672"];
+    let paletteNext = 0;
+
+    const normAuthor = (s) => {
+      const a = (s || "").trim().toLowerCase().split(/\s+/)[0]
+        .replace(/[^a-z0-9_-]/g, "").slice(0, 32);
+      return a || "you";
+    };
+    const authorColor = (a) => {
+      if (!AUTHOR_COLORS[a]) AUTHOR_COLORS[a] = PALETTE[paletteNext++ % PALETTE.length];
+      return AUTHOR_COLORS[a];
+    };
+    const currentAuthor = () =>
+      normAuthor(localStorage.getItem(NS + "author") || "you");
+    const setAuthor = (a) => localStorage.setItem(NS + "author", normAuthor(a));
+
+    // per-author ins hues, injected into the LIGHT DOM head (the redline spans
+    // live inside the article, outside the shadow root)
+    const styleEl = document.createElement("style");
+    document.head.appendChild(styleEl);
+    const knownAuthors = new Set();
+    const ensureAuthorStyles = (authorList) => {
+      let added = false;
+      for (const a of authorList) if (!knownAuthors.has(a)) { knownAuthors.add(a); added = true; }
+      if (!added) return;
+      styleEl.textContent = [...knownAuthors].map((a) => {
+        const c = authorColor(a);
+        return `ins.rl[data-a="${a}"]{color:${c};text-decoration-color:${c};}`;
+      }).join("\n");
+    };
+
+    const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const fmtTs = (sec) => {
+      const d = new Date(sec * 1000);
+      const p = (n) => String(n).padStart(2, "0");
+      return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+
+    // ---- block model: leaf blocks only; skip overlay-inserted ghosts ----
+    const blocksOf = (root) =>
+      [...root.querySelectorAll(BLOCK_SEL)].filter(
+        (el) => !el.querySelector(BLOCK_SEL) && !el.hasAttribute("data-rl") && !el.closest("[data-rl]"));
+
+    const wordSet = (t) => new Set(t.toLowerCase().split(/\s+/).filter(Boolean));
+    const sim = (a, b) => {
+      const A = wordSet(a), B = wordSet(b);
+      if (!A.size && !B.size) return 1;
+      let inter = 0;
+      for (const w of A) if (B.has(w)) inter++;
+      return inter / (A.size + B.size - inter);
+    };
+
+    // pairing: by index, ±WINDOW realign, else whole-block del+ins
+    // returns ops: {pair:[oi,ej]} | {del:oi, before:ej} | {ins:ej}
+    const pairBlocks = (O, E) => {
+      const ops = [];
+      let i = 0, j = 0;
+      while (i < O.length && j < E.length) {
+        if (sim(O[i], E[j]) >= SIM_THRESHOLD) { ops.push({ pair: [i, j] }); i++; j++; continue; }
+        let done = false;
+        for (let k = 1; k <= WINDOW && !done; k++) {
+          if (j + k < E.length && sim(O[i], E[j + k]) >= SIM_THRESHOLD) {
+            for (let t = 0; t < k; t++) ops.push({ ins: j + t });
+            j += k; done = true;
+          } else if (i + k < O.length && sim(O[i + k], E[j]) >= SIM_THRESHOLD) {
+            for (let t = 0; t < k; t++) ops.push({ del: i + t, before: j });
+            i += k; done = true;
+          }
+        }
+        if (!done) { ops.push({ del: i, before: j }); ops.push({ ins: j }); i++; j++; }
+      }
+      while (i < O.length) ops.push({ del: i++, before: E.length });
+      while (j < E.length) ops.push({ ins: j++ });
+      return ops;
+    };
+
+    // ---- edited-text space + caret map ----
+    // "edited text" of a live block = text content excluding del islands;
+    // caret offsets live in that space, so re-rendering the redline around
+    // the caret never corrupts it.
+    const inDel = (node) => {
+      for (let e = node.parentElement; e; e = e.parentElement)
+        if (e.matches && e.matches("del.rl,[data-rl]")) return true;
+      return false;
+    };
+    const blockEditedText = (el) => {
+      let t = "";
+      const w = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (!inDel(n)) t += n.nodeValue;
+      return t;
+    };
+    // caret -> edited-text offset (del islands are zero-width)
+    const captureCaret = (block) => {
+      const sel = getSelection();
+      if (!sel.rangeCount) return null;
+      const r0 = sel.getRangeAt(0);
+      if (!block.contains(r0.startContainer)) return null;
+      const r = document.createRange();
+      r.selectNodeContents(block);
+      r.setEnd(r0.startContainer, r0.startOffset);
+      const frag = r.cloneContents();
+      let dead = 0;
+      frag.querySelectorAll("del.rl,[data-rl]").forEach((d) => { dead += d.textContent.length; });
+      return frag.textContent.length - dead;
+    };
+    // edited-text offset -> caret; when the offset is ambiguous between two
+    // DOM positions, the EARLIEST editable text node wins — keeps the caret
+    // at the end of a just-typed ins run and before a del island at a boundary
+    const restoreCaret = (block, offset) => {
+      const sel = getSelection();
+      const place = (node, off) => {
+        const r = document.createRange();
+        r.setStart(node, off); r.collapse(true);
+        sel.removeAllRanges(); sel.addRange(r);
+      };
+      const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      let acc = 0, last = null;
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (inDel(n)) continue;
+        if (acc + n.nodeValue.length >= offset) return place(n, offset - acc);
+        acc += n.nodeValue.length;
+        last = n;
+      }
+      if (last) return place(last, last.nodeValue.length);
+      const r = document.createRange();                    // all-del / empty block
+      r.selectNodeContents(block); r.collapse(false);
+      sel.removeAllRanges(); sel.addRange(r);
+    };
+
+    // ---- debounce / IME / selection reducer ----
+    // one render per typing burst; zero renders mid-IME-composition; renders
+    // deferred while a selection is ranged, firing once after it collapses.
+    const initialState = () => ({ composing: false, ranged: false, armed: false, pending: false });
+    const reduce = (st, ev) => {
+      const s = { ...st };
+      const actions = [];
+      switch (ev) {
+        case "input":
+          if (s.composing || s.ranged) s.pending = true;
+          else { s.armed = true; actions.push("schedule"); }
+          break;
+        case "compstart":
+          s.composing = true;
+          if (s.armed) { s.armed = false; s.pending = true; actions.push("cancel"); }
+          break;
+        case "compend":
+          s.composing = false;
+          if (s.pending && !s.ranged) { s.pending = false; s.armed = true; actions.push("schedule"); }
+          break;
+        case "sel-ranged":
+          s.ranged = true;
+          if (s.armed) { s.armed = false; s.pending = true; actions.push("cancel"); }
+          break;
+        case "sel-collapsed":
+          s.ranged = false;
+          if (s.pending && !s.composing) { s.pending = false; s.armed = true; actions.push("schedule"); }
+          break;
+        case "timer":
+          s.armed = false;
+          if (s.composing || s.ranged) s.pending = true;
+          else actions.push("render");
+          break;
+      }
+      return { state: s, actions };
+    };
+
+    // ---- undo/redo stack ----
+    // session-local stack of per-block delta entries over EDITED-TEXT space:
+    //   entry = { deltas: [{blockIdx, before, after, caretBefore, caretAfter}],
+    //             caretBefore: {blockIdx, off}, caretAfter: {blockIdx, off} }
+    // coalescing is by construction: callers checkpoint only at the debounce
+    // commit (plus focus change / paste / cut / pre-save). redo branch clears
+    // on new input; 200-entry cap; IME guard. structural entries (block count
+    // changed) carry opaque before/after payloads.
+    const undoStack = (() => {
+      const CAP = 200;
+
+      const create = (blockTexts, cap = CAP) => ({
+        committed: blockTexts.slice(),      // text at the last checkpoint, per block
+        carets: blockTexts.map(() => 0),    // caret at the last quiet point, per block
+        entries: [],                        // entries[0..top) undoable, entries[top..) redoable
+        top: 0,
+        cap,
+        composing: false,
+      });
+
+      const canUndo = (st) => !st.composing && st.top > 0;
+      const canRedo = (st) => !st.composing && st.top < st.entries.length;
+
+      const compStart = (st) => ({ ...st, composing: true });
+      const compEnd = (st) => ({ ...st, composing: false });
+
+      // caret moved with NO text change: update the burst-start caret basis
+      const noteCaret = (st, idx, off, currentText) => {
+        if (idx < 0 || idx >= st.committed.length) return st;
+        if (currentText !== undefined && currentText !== st.committed[idx]) return st;
+        const carets = st.carets.slice();
+        carets[idx] = off;
+        return { ...st, carets };
+      };
+
+      // internal: append an entry — clears the redo branch, evicts over cap
+      const push = (st, entry, committed, carets) => {
+        const entries = st.entries.slice(0, st.top);
+        entries.push(entry);
+        while (entries.length > st.cap) entries.shift();
+        return { ...st, entries, top: entries.length, committed, carets };
+      };
+
+      // compare ALL current block texts against the committed baseline; push
+      // one entry with a delta per changed block. never mid-composition.
+      const checkpoint = (st, texts, caretIdx, caretOff) => {
+        if (st.composing) return { st, pushed: false };          // IME guard
+        if (texts.length !== st.committed.length)
+          return { st, pushed: false, structural: true };
+        const deltas = [];
+        for (let i = 0; i < texts.length; i++) {
+          if (texts[i] === st.committed[i]) continue;
+          deltas.push({
+            blockIdx: i,
+            before: st.committed[i],
+            after: texts[i],
+            caretBefore: st.carets[i],
+            caretAfter: i === caretIdx ? caretOff : texts[i].length,
+          });
+        }
+        if (!deltas.length)                                      // quiet point
+          return { st: caretIdx >= 0 ? noteCaret(st, caretIdx, caretOff) : st, pushed: false };
+        const carrier = deltas.some((d) => d.blockIdx === caretIdx)
+          ? caretIdx : deltas[deltas.length - 1].blockIdx;
+        const entry = {
+          deltas,
+          caretBefore: { blockIdx: carrier, off: st.carets[carrier] },
+          caretAfter: {
+            blockIdx: carrier,
+            off: carrier === caretIdx ? caretOff : texts[carrier].length,
+          },
+        };
+        const committed = texts.slice();
+        const carets = st.carets.slice();
+        for (const d of deltas) carets[d.blockIdx] = d.caretAfter;
+        if (caretIdx >= 0 && caretIdx < carets.length) carets[caretIdx] = caretOff;
+        return { st: push(st, entry, committed, carets), pushed: true };
+      };
+
+      // structural checkpoint (block count changed):
+      //   entry = { structural: true, before: {texts, caret, html}, after: {...} }
+      const pushStructural = (st, entry) => {
+        if (st.composing) return { st, pushed: false };          // IME guard
+        const committed = entry.after.texts.slice();
+        const carets = committed.map(() => 0);
+        const c = entry.after.caret;
+        if (c && c.blockIdx >= 0 && c.blockIdx < carets.length) carets[c.blockIdx] = c.off;
+        return { st: push(st, entry, committed, carets), pushed: true };
+      };
+
+      // side = "before" (undo) | "after" (redo): what the caller must apply
+      const applyInfo = (entry, side) => {
+        if (entry.structural)
+          return { structural: true, entry, sets: null, caret: entry[side].caret };
+        return {
+          structural: false, entry,
+          sets: entry.deltas.map((d) => ({
+            blockIdx: d.blockIdx,
+            text: side === "before" ? d.before : d.after,
+          })),
+          caret: side === "before" ? entry.caretBefore : entry.caretAfter,
+        };
+      };
+
+      const step = (st, dir) => {                                // dir: -1 undo, +1 redo
+        if (dir < 0 ? !canUndo(st) : !canRedo(st)) return { st, entry: null };
+        const entry = st.entries[dir < 0 ? st.top - 1 : st.top];
+        const side = dir < 0 ? "before" : "after";
+        let committed, carets;
+        if (entry.structural) {
+          committed = entry[side].texts.slice();
+          carets = committed.map(() => 0);
+          const c = entry[side].caret;
+          if (c && c.blockIdx >= 0 && c.blockIdx < carets.length) carets[c.blockIdx] = c.off;
+        } else {
+          committed = st.committed.slice();
+          carets = st.carets.slice();
+          for (const d of entry.deltas) {
+            committed[d.blockIdx] = side === "before" ? d.before : d.after;
+            carets[d.blockIdx] = side === "before" ? d.caretBefore : d.caretAfter;
+          }
+        }
+        return { st: { ...st, top: st.top + dir, committed, carets }, entry };
+      };
+
+      return {
+        CAP, create, checkpoint, pushStructural,
+        undo: (st) => step(st, -1), redo: (st) => step(st, +1),
+        canUndo, canRedo, applyInfo, compStart, compEnd, noteCaret,
+      };
+    })();
+
+    // ---- attribution composition over the snapshot chain ----
+    // cells: { ch, author, ts, snap, dead: null|{author,ts}, origIdx }
+    // equal runs carry attribution forward, inserted runs take the
+    // transition's author, deletions become in-place tombstones tied back to
+    // snapshot 0 via origIdx (so <del> spans in the 2-way redline are
+    // attributable).
+    const composeChain = (snapshots, diffChars) => {
+      if (!snapshots.length) return [];
+      const s0 = snapshots[0];
+      let cells = [...s0.text].map((ch, i) => ({
+        ch, author: s0.author, ts: s0.ts, snap: 0, dead: null, origIdx: i,
+      }));
+      for (let k = 1; k < snapshots.length; k++) {
+        const { author, ts, text } = snapshots[k];
+        const prev = cells.filter((c) => !c.dead).map((c) => c.ch).join("");
+        const out = [];
+        let p = 0;
+        const takeLive = (n, kill) => {
+          while (n > 0) {
+            while (cells[p] && cells[p].dead) out.push(cells[p++]);
+            const c = cells[p++];
+            out.push(kill ? { ...c, dead: { author, ts } } : c);
+            n--;
+          }
+        };
+        for (const t of diffChars(prev, text)) {
+          if (t.added)
+            for (const ch of t.value)
+              out.push({ ch, author, ts, snap: k, dead: null, origIdx: null });
+          else takeLive(t.value.length, !!t.removed);
+        }
+        while (p < cells.length) out.push(cells[p++]);
+        cells = out;
+      }
+      return cells;
+    };
+
+    // snapshot chain [{ts, author, html}] -> lookup structures over
+    // concatenated block text
+    const buildAttribution = (chain) => {
+      const snapText = (html) => {
+        const doc = new DOMParser().parseFromString(
+          `<article>${html}</article>`, "text/html");
+        return blocksOf(doc.querySelector("article"))
+          .map((b) => b.textContent).join("\n");
+      };
+      const snaps = chain.map((s) => ({
+        author: normAuthor(s.author), ts: s.ts, text: snapText(s.html),
+      }));
+      const cells = composeChain(snaps, Diff.diffChars);
+      const live = cells.filter((c) => !c.dead);
+      const delByOrig = {};
+      for (const c of cells) if (c.dead && c.origIdx !== null) delByOrig[c.origIdx] = c.dead;
+      return {
+        snaps,
+        finalText: live.map((c) => c.ch).join(""),
+        liveCells: live.map((c) => ({ author: c.author, ts: c.ts, working: false })),
+        delByOrig,
+        origText: snaps.length ? snaps[0].text : "",
+        authors: [...new Set(snaps.map((s) => s.author))],
+      };
+    };
+
+    // alignment map between two mostly-equal texts: m[toIdx] = fromIdx | -1
+    const mapIdx = (fromText, toText) => {
+      if (fromText === toText) return null; // identity
+      const m = new Array(toText.length).fill(-1);
+      let fi = 0, ti = 0;
+      for (const t of Diff.diffChars(fromText, toText)) {
+        if (t.added) ti += t.value.length;
+        else if (t.removed) fi += t.value.length;
+        else {
+          for (let k = 0; k < t.value.length; k++) m[ti + k] = fi + k;
+          fi += t.value.length; ti += t.value.length;
+        }
+      }
+      return m;
+    };
+
+    const GRANULARITIES = ["smart", "words", "chars"];
+    const loadGranularity = () => {
+      const g = localStorage.getItem(NS + "granularity");
+      return GRANULARITIES.includes(g) ? g : "smart";
+    };
+
+    // ---- render engine (shared by edit + review modes) ----
+    // opts: { pc, oBlocks, editable, getChip, onCounts, granularity }
+    // known limitation (accepted): inline markup (links/code/bold) inside
+    // CHANGED blocks is flattened to plain text in the rendered redline;
+    // untouched blocks keep their markup byte-faithful via the clean stash.
+    const createEngine = (opts) => {
+      const pc = opts.pc;
+      const oText = opts.oBlocks.map((b) => b.textContent);
+      const origStarts = [];
+      { let acc = 0; for (const t of oText) { origStarts.push(acc); acc += t.length + 1; } }
+      const engineOrigText = oText.join("\n");
+
+      const st = {
+        granularity: opts.granularity || "smart",
+        attr: null,
+        ops: [],
+        ghosts: [],
+        blockCount: -1,      // live block count at the last full render
+        liveMap: undefined,  // live idx -> attr.finalText idx (null = identity)
+        origMap: undefined,  // engine orig idx -> attr.origText idx
+        eText: [], liveStarts: [],
+      };
+
+      const chip = () => normAuthor(opts.getChip ? opts.getChip() : currentAuthor());
+
+      // attribution lookups (null attr -> spans carry no author data)
+      const liveAuthorAt = (i) => {
+        const a = st.attr;
+        if (!a) return null;
+        const ai = st.liveMap === null ? i : (st.liveMap ? st.liveMap[i] : -1);
+        if (ai == null || ai < 0 || ai >= a.liveCells.length)
+          return { author: chip(), ts: nowSec(), working: true }; // typed since last save
+        return a.liveCells[ai];
+      };
+      const delAuthorAt = (i) => {
+        const a = st.attr;
+        if (!a) return null;
+        const ai = st.origMap === null ? i : (st.origMap ? st.origMap[i] : -1);
+        const d = ai >= 0 && ai != null ? a.delByOrig[ai] : null;
+        return d || { author: chip(), ts: nowSec(), working: true }; // deleted since last save
+      };
+
+      // group consecutive chars by identical attribution into one span
+      const runsHtml = (tag, text, at, lookup) => {
+        if (!st.attr) {
+          const extra = tag === "del" ? ' contenteditable="false"' : "";
+          return `<${tag} class="rl"${extra}>${esc(text)}</${tag}>`;
+        }
+        let html = "", i = 0;
+        while (i < text.length) {
+          const a = lookup(at + i);
+          let j = i + 1;
+          while (j < text.length) {
+            const b = lookup(at + j);
+            if (b.author !== a.author || b.ts !== a.ts || !!b.working !== !!a.working) break;
+            j++;
+          }
+          const extra = (tag === "del" ? ' contenteditable="false"' : "") +
+            ` data-a="${escAttr(a.author)}" data-ts="${a.ts}"` +
+            (a.working ? ' data-w="1"' : "");
+          html += `<${tag} class="rl"${extra}>${esc(text.slice(i, j))}</${tag}>`;
+          i = j;
+        }
+        return html;
+      };
+
+      const renderTokens = (toks, origAt, liveAt) => {
+        let html = "", op = origAt, lp = liveAt;
+        for (const t of toks) {
+          if (t.added) { html += runsHtml("ins", t.value, lp, liveAuthorAt); lp += t.value.length; }
+          else if (t.removed) { html += runsHtml("del", t.value, op, delAuthorAt); op += t.value.length; }
+          else { html += esc(t.value); op += t.value.length; lp += t.value.length; }
+        }
+        return html;
+      };
+
+      const liveBlocks = () => blocksOf(pc);
+
+      const refreshLiveText = () => {
+        const blocks = liveBlocks();
+        st.eText = blocks.map(blockEditedText);
+        st.liveStarts = [];
+        let acc = 0;
+        for (const t of st.eText) { st.liveStarts.push(acc); acc += t.length + 1; }
+        const liveGlobal = st.eText.join("\n");
+        if (st.attr) {
+          st.liveMap = mapIdx(st.attr.finalText, liveGlobal);
+          st.origMap = mapIdx(st.attr.origText, engineOrigText);
+        }
+        return blocks;
+      };
+
+      // default "smart" = word-anchor -> run-merge -> char-refine.
+      // display-only: counts stay diffChars-accurate, caret/undo/attribution
+      // machinery untouched.
+      const diffFn = () => {
+        if (st.granularity === "words") return Diff.diffWordsWithSpace;
+        if (st.granularity === "chars") return Diff.diffChars;
+        return (o, e) => granularity.smartDiff(o, e, Diff);
+      };
+
+      const stashClean = (el) => {
+        if (el.__rlClean === undefined) {
+          // display-only comment highlights must never enter the stash —
+          // unwrap them from a clone (text kept, span dropped)
+          const c = el.cloneNode(true);
+          c.querySelectorAll("span.rl-cmt").forEach((s) => {
+            while (s.firstChild) s.parentNode.insertBefore(s.firstChild, s);
+            s.remove();
+          });
+          el.__rlClean = c.innerHTML;
+          el.__rlCleanText = blockEditedText(el);
+        }
+      };
+
+      const blockCounts = (oi, ej) => {
+        let ins = 0, del = 0;
+        for (const t of Diff.diffChars(oText[oi], st.eText[ej])) {
+          if (t.added) ins += t.value.length;
+          else if (t.removed) del += t.value.length;
+        }
+        return { ins, del };
+      };
+
+      const counts = { changed: 0, ins: 0, del: 0, perBlock: {} };
+      const pushCounts = () => {
+        if (!opts.onCounts) return;
+        opts.onCounts(
+          `<b>${counts.changed}</b> block${counts.changed === 1 ? "" : "s"} changed · ` +
+          `<b>+${counts.ins}</b> / <b>−${counts.del}</b> chars`);
+      };
+      const recount = () => {
+        counts.changed = 0; counts.ins = 0; counts.del = 0;
+        for (const k of Object.keys(counts.perBlock)) {
+          const c = counts.perBlock[k];
+          counts.changed++; counts.ins += c.ins; counts.del += c.del;
+        }
+        pushCounts();
+      };
+
+      const renderPair = (blocks, oi, ej) => {
+        const target = blocks[ej];
+        if (!target) return;
+        if (oText[oi] === st.eText[ej]) {
+          delete counts.perBlock["p" + ej];
+          if (target.__rlWrit) {           // block returned to original text
+            target.innerHTML =
+              target.__rlClean !== undefined && target.__rlCleanText === st.eText[ej]
+                ? target.__rlClean : esc(st.eText[ej]);
+            target.classList.remove("rl-changed");
+            target.__rlWrit = false;
+          }
+          return;
+        }
+        stashClean(target);
+        target.__rlWrit = true;
+        target.innerHTML = renderTokens(diffFn()(oText[oi], st.eText[ej]),
+                                        origStarts[oi], st.liveStarts[ej]);
+        target.classList.add("rl-changed");
+        counts.perBlock["p" + ej] = blockCounts(oi, ej);
+      };
+
+      const renderAll = () => {
+        // reset ghosts from the previous render
+        for (const g of st.ghosts) g.remove();
+        st.ghosts = [];
+        const blocks = refreshLiveText();
+        st.blockCount = blocks.length;
+        st.ops = pairBlocks(oText, st.eText);
+        counts.perBlock = {};
+        const caretBlock = opts.editable ? blocks.find((b) => {
+          const s = getSelection();
+          return s.rangeCount && b.contains(s.getRangeAt(0).startContainer);
+        }) : null;
+        const caret = caretBlock ? captureCaret(caretBlock) : null;
+
+        for (const op of st.ops) {
+          if (op.pair) renderPair(blocks, op.pair[0], op.pair[1]);
+          else if (op.ins !== undefined) {
+            const target = blocks[op.ins];
+            if (!target) continue;
+            stashClean(target);
+            target.__rlWrit = true;
+            target.innerHTML = runsHtml("ins", st.eText[op.ins], st.liveStarts[op.ins], liveAuthorAt);
+            target.classList.add("rl-changed");
+            counts.perBlock["i" + op.ins] = { ins: st.eText[op.ins].length, del: 0 };
+          } else if (op.del !== undefined) {
+            const src = opts.oBlocks[op.del];
+            const ghost = document.createElement(src.tagName);
+            ghost.className = "rl-del-block rl-changed";
+            ghost.setAttribute("data-rl", "1");
+            ghost.contentEditable = "false";
+            ghost.innerHTML = runsHtml("del", oText[op.del], origStarts[op.del], delAuthorAt);
+            const anchor = blocks[op.before];
+            if (anchor) anchor.before(ghost);
+            else pc.appendChild(ghost);
+            st.ghosts.push(ghost);
+            counts.perBlock["d" + op.del] = { ins: 0, del: oText[op.del].length };
+          }
+        }
+        recount();
+        if (caretBlock && caret !== null) restoreCaret(caretBlock, caret);
+      };
+
+      // re-diff a single (active) block; falls back to renderAll when the
+      // block structure changed (enter/paste created or removed blocks)
+      const renderBlock = (el) => {
+        const blocks = refreshLiveText();
+        const ej = blocks.indexOf(el);
+        if (ej < 0 || blocks.length !== st.blockCount) return renderAll();
+        const op = st.ops.find((o) => (o.pair && o.pair[1] === ej) || o.ins === ej);
+        if (!op) return renderAll();
+        const caret = opts.editable ? captureCaret(el) : null;
+        if (op.pair) renderPair(blocks, op.pair[0], ej);
+        else {
+          stashClean(el);
+          el.__rlWrit = true;
+          el.innerHTML = runsHtml("ins", st.eText[ej], st.liveStarts[ej], liveAuthorAt);
+          el.classList.add("rl-changed");
+          counts.perBlock["i" + ej] = { ins: st.eText[ej].length, del: 0 };
+        }
+        recount();
+        if (caret !== null) restoreCaret(el, caret);
+      };
+
+      return {
+        renderAll, renderBlock, liveBlocks,
+        blockCountChanged: () => liveBlocks().length !== st.blockCount,
+        setGranularity: (g) => { st.granularity = g; renderAll(); },
+        setAttribution: (attr) => {
+          st.attr = attr;
+          if (attr) ensureAuthorStyles(attr.authors.concat([chip()]));
+        },
+        getAttr: () => st.attr,
+      };
+    };
+
+    return {
+      BLOCK_SEL, DEBOUNCE_MS, NS,
+      esc, escAttr, nowSec, fmtTs,
+      normAuthor, currentAuthor, setAuthor, authorColor, ensureAuthorStyles,
+      blocksOf, inDel, blockEditedText, pairBlocks,
+      captureCaret, restoreCaret,
+      initialState, reduce,
+      undo: undoStack,
+      composeChain, buildAttribution, mapIdx,
+      loadGranularity, createEngine,
+    };
+  })();
+
+  // =========================================================================
+  // Redline.store — localStorage persistence (demo adapter)
+  // snapshot chain: [{ts, author, html}], chain[0] = the frozen original.
+  // comments: [{id, author, ts, body, anchor, resolved, replies}].
+  const store = (() => {
+    const NS = core.NS;
+    const CHAIN_KEY = NS + "chain";
+    const COMMENTS_KEY = NS + "comments";
+
+    const loadChain = () => {
+      try {
+        const c = JSON.parse(localStorage.getItem(CHAIN_KEY) || "null");
+        return Array.isArray(c) && c.length ? c : null;
+      } catch { return null; }
+    };
+    const saveChain = (chain) => localStorage.setItem(CHAIN_KEY, JSON.stringify(chain));
+    const loadComments = () => {
+      try {
+        const c = JSON.parse(localStorage.getItem(COMMENTS_KEY) || "null");
+        return Array.isArray(c) ? c : [];
+      } catch { return []; }
+    };
+    const saveComments = (comments) =>
+      localStorage.setItem(COMMENTS_KEY, JSON.stringify(comments));
+    const reset = () => {
+      for (const k of Object.keys(localStorage))
+        if (k.startsWith(NS)) localStorage.removeItem(k);
+    };
+
+    const exportDoc = (chain, comments) => ({
+      format: "redline.json", version: 1,
+      exportedAt: core.nowSec(), chain, comments,
+    });
+    const validateDoc = (doc) =>
+      doc && doc.format === "redline.json" &&
+      Array.isArray(doc.chain) && doc.chain.length >= 1 &&
+      doc.chain.every((s) => typeof s.html === "string" && typeof s.ts === "number") &&
+      Array.isArray(doc.comments);
+
+    return { CHAIN_KEY, COMMENTS_KEY, loadChain, saveChain, loadComments, saveComments, reset, exportDoc, validateDoc };
+  })();
+
+  window.Redline = { granularity, anchors, core, store, version: "0.1.0" };
+
+  // =========================================================================
+  // Redline.overlay — the demo bootstrap: shadow-DOM chrome over the article
+  //
+  // shadow-boundary note (the ONE place selection APIs cross it): the article
+  // is LIGHT DOM and every piece of overlay chrome is SHADOW DOM. selection
+  // and caret reads — captureCaret/restoreCaret, caretNow(), selectionInfo()
+  // — all call document.getSelection(), which only reports light-DOM ranges,
+  // i.e. ranges inside the article. nothing inside the shadow root is ever
+  // selected through those APIs; events originating in the shadow root are
+  // recognized via composedPath() and skipped by the article-side handlers.
+  (() => {
+    const RL = core;
+    const RA = anchors;
+    const pc = document.getElementById("doc");
+    if (!pc) { console.error("[redline] article #doc not found"); return; }
+
+    // ---- page-freeze: capture the pristine original BEFORE any restore ----
+    const pristineHtml = pc.innerHTML;
+    let chain = store.loadChain() || [{ ts: RL.nowSec(), author: "original", html: pristineHtml }];
+    let comments = store.loadComments();
+    // the live edited copy (clean html, no redline residue) — restored from
+    // the last snapshot, plus whatever is typed on top of it this session
+    let currentCleanHtml = chain[chain.length - 1].html;
+    let author = RL.currentAuthor();
+    let mode = "edit";
+    let dirty = false;
+    let engine = null;
+
+    // original blocks come from chain[0] (the frozen original), parsed once
+    const odoc = new DOMParser().parseFromString(
+      `<article>${chain[0].html}</article>`, "text/html");
+    const oBlocks = RL.blocksOf(odoc.querySelector("article"));
+
+    // ---- shadow host ----
+    // host sits at the body origin (body has margin 0), so children absolutely
+    // positioned inside the shadow root use document/page coordinates directly
+    const host = document.createElement("div");
+    host.id = "redline-overlay";
+    host.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;";
+    document.body.appendChild(host);
+    const root = host.attachShadow({ mode: "open" });
+    const shadowStyle = document.createElement("style");
+    shadowStyle.textContent = SHADOW_CSS();   // defined at the bottom of this file
+    root.appendChild(shadowStyle);
+    // event helper: did this composed event originate inside the overlay?
+    const fromOverlay = (e) => {
+      const t = e.composedPath && e.composedPath()[0];
+      return !!(t && t.getRootNode && t.getRootNode() === root);
+    };
+    const pathMatches = (e, sel) =>
+      (e.composedPath ? e.composedPath() : []).some(
+        (n) => n.nodeType === 1 && n.matches && n.matches(sel));
+
+    // ---- toolbar (dashboard taste: mono, lowercase, dark panel) ----
+    const bar = document.createElement("div");
+    bar.id = "rl-toolbar";
+    const MODES = ["edit", "review", "clean", "original"];
+    bar.innerHTML =
+      '<span class="rl-brand"><span class="rl-dot" id="rl-dot"></span>redline</span>' +
+      MODES.map((m) =>
+        `<a class="rl-mode${m === "edit" ? " on" : ""}" href="#" data-mode="${m}">${m}</a>`
+      ).join('<span class="rl-sep">·</span>') +
+      '<button id="rl-author" class="rl-chip" title="editing as — click to change (persists)"></button>' +
+      '<button id="rl-undo" title="undo (⌘z) — session-local, one step per typing burst" disabled>undo</button>' +
+      '<span class="rl-sep">·</span>' +
+      '<button id="rl-redo" title="redo (⇧⌘z / ⌘y)" disabled>redo</button>' +
+      '<button id="rl-save" title="append a snapshot to the local chain (⌘s)">save</button>' +
+      '<span class="rl-counts" id="rl-counts"></span>' +
+      '<select id="rl-gran" title="diff granularity — smart: phrase-level rewrites, char-level typo fixes">' +
+      '<option value="smart">smart</option><option value="words">words</option><option value="chars">chars</option></select>' +
+      '<span class="rl-legend" id="rl-legend"></span>' +
+      '<button id="rl-export" class="rl-ghost" title="download .redline.json (chain + comments)">export</button>' +
+      '<button id="rl-import" class="rl-ghost" title="restore from a .redline.json file">import</button>' +
+      '<button id="rl-reset" class="rl-ghost" title="discard everything, back to the pristine article">reset</button>' +
+      '<span class="rl-status" id="rl-status">live redline · local only</span>' +
+      '<input type="file" id="rl-file" accept=".json,application/json" style="display:none">';
+    root.appendChild(bar);
+
+    const $ = (sel) => root.querySelector(sel);
+    const dot = $("#rl-dot");
+    const statusEl = $("#rl-status");
+    const saveBtn = $("#rl-save");
+    const undoBtn = $("#rl-undo");
+    const redoBtn = $("#rl-redo");
+    const chipBtn = $("#rl-author");
+    const countsEl = $("#rl-counts");
+    const legendEl = $("#rl-legend");
+    const gran = $("#rl-gran");
+    gran.value = RL.loadGranularity();
+
+    const setStatus = (text, cls) => {
+      statusEl.className = "rl-status" + (cls ? " " + cls : "");
+      statusEl.textContent = text;
+    };
+    const stamp = () => new Date().toTimeString().slice(0, 8);
+    const setDirty = (v) => {
+      dirty = v;
+      dot.classList.toggle("dirty", v);
+      if (v) setStatus("unsaved edits");
+    };
+    window.addEventListener("beforeunload", (e) => {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+
+    const refreshChip = () => { chipBtn.textContent = author; };
+    refreshChip();
+    chipBtn.addEventListener("click", () => {
+      const v = prompt("author (a-z0-9_-, max 32):", author);
+      if (v === null) return;
+      author = RL.normAuthor(v);
+      RL.setAuthor(author);
+      refreshChip();
+      refreshLegend();
+    });
+
+    const legendHtml = (authorList) =>
+      authorList.filter((a) => a !== "original").map((a) =>
+        `<span class="rl-swatch" style="background:${RL.authorColor(a)}"></span>${RL.esc(a)}`
+      ).join(" ");
+    const refreshLegend = () => {
+      const attr = engine && engine.getAttr();
+      const authorList = attr ? [...new Set(attr.authors.concat([author]))] : [author];
+      RL.ensureAuthorStyles(authorList);
+      legendEl.innerHTML = legendHtml(authorList);
+    };
+
+    // ---- attribution (composed locally from the chain, no server) ----
+    let attr = null;
+    const recomposeAttribution = () => {
+      try {
+        attr = RL.buildAttribution(chain);
+        if (engine) engine.setAttribution(attr);
+        refreshLegend();
+      } catch (e) {
+        console.warn("[redline] attribution compose failed:", e);
+      }
+    };
+
+    // ---- hover tooltip (lives in the shadow root, tracks light-DOM spans) --
+    const tip = document.createElement("div");
+    tip.id = "rl-tooltip";
+    root.appendChild(tip);
+    const hideTip = () => { tip.style.display = "none"; };
+    document.addEventListener("mouseover", (e) => {
+      const span = e.target.closest && e.target.closest("ins.rl,del.rl");
+      if (!span || !span.getAttribute("data-a")) return hideTip();
+      const kind = span.tagName === "INS" ? "added" : "deleted";
+      const a = span.getAttribute("data-a");
+      const ts = +span.getAttribute("data-ts");
+      tip.textContent = `${kind} by ${a} · ${RL.fmtTs(ts)}` +
+        (span.hasAttribute("data-w") ? " · unsaved" : "");
+      tip.style.display = "block";
+      tip.style.visibility = "hidden";
+      const r = span.getBoundingClientRect();
+      let left = r.left + scrollX;
+      left = Math.max(4, Math.min(left, scrollX + innerWidth - tip.offsetWidth - 4));
+      tip.style.left = left + "px";
+      tip.style.top = (r.top + scrollY - tip.offsetHeight - 6) + "px";
+      tip.style.visibility = "visible";
+    });
+    addEventListener("scroll", hideTip, { passive: true });
+
+    // ---- serialization: PURE edited content (no overlay residue ever) ----
+    const stripCommentSpans = (n) => {
+      n.querySelectorAll("span.rl-cmt").forEach((el) => {
+        while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+        el.remove();
+      });
+    };
+    const cleanBlockHtml = (el) => {
+      const c = el.cloneNode(true);
+      stripCommentSpans(c);
+      c.querySelectorAll("del.rl,[data-rl]").forEach((d) => d.remove());
+      c.querySelectorAll("ins.rl").forEach((i) => {
+        while (i.firstChild) i.parentNode.insertBefore(i.firstChild, i);
+        i.remove();
+      });
+      return c.innerHTML;
+    };
+    const extract = () => {
+      const clone = pc.cloneNode(true);
+      // blocks whose edited text still equals their pre-render text get their
+      // stashed clean markup back — the redline flattens inline markup in
+      // CHANGED blocks; this keeps every untouched block byte-faithful
+      const liveBlocks = engine ? engine.liveBlocks() : [];
+      const cloneBlocks = RL.blocksOf(clone);
+      if (cloneBlocks.length === liveBlocks.length) {
+        liveBlocks.forEach((live, i) => {
+          if (live.__rlClean !== undefined &&
+              RL.blockEditedText(live) === live.__rlCleanText)
+            cloneBlocks[i].innerHTML = live.__rlClean;
+        });
+      }
+      stripCommentSpans(clone);
+      clone.querySelectorAll("[data-rl]").forEach((el) => el.remove());
+      clone.querySelectorAll("del.rl").forEach((el) => el.remove());
+      clone.querySelectorAll("ins.rl").forEach((el) => {
+        while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+        el.remove();
+      });
+      clone.querySelectorAll("[contenteditable]").forEach((el) => el.removeAttribute("contenteditable"));
+      clone.querySelectorAll(".rl-changed").forEach((el) => {
+        el.classList.remove("rl-changed");
+        if (!el.getAttribute("class")) el.removeAttribute("class");
+      });
+      return clone.innerHTML;
+    };
+
+    // ---- engine lifecycle + modes ----
+    const buildEngine = () => {
+      engine = RL.createEngine({
+        pc,
+        oBlocks,
+        editable: mode === "edit",
+        getChip: () => author,
+        onCounts: (html) => { countsEl.innerHTML = html; },
+        granularity: gran.value,
+      });
+      if (attr) engine.setAttribution(attr);
+    };
+
+    const enterMode = (m) => {
+      if (m === mode && engine) return;
+      // capture unsaved edits before tearing down the redline view
+      if ((mode === "edit" || mode === "review") && engine)
+        currentCleanHtml = extract();
+      engine = null;
+      countsEl.innerHTML = "";
+      mode = m;
+      bar.querySelectorAll("a.rl-mode").forEach((a) =>
+        a.classList.toggle("on", a.getAttribute("data-mode") === m));
+      pc.classList.toggle("rl-editing", m === "edit");
+      if (m === "original") {
+        pc.contentEditable = "false";
+        pc.innerHTML = chain[0].html;
+      } else if (m === "clean") {
+        pc.contentEditable = "false";
+        pc.innerHTML = currentCleanHtml;
+      } else {
+        pc.contentEditable = m === "edit" ? "true" : "false";
+        pc.innerHTML = currentCleanHtml;
+        buildEngine();
+        engine.renderAll();
+        if (m === "edit") initUndo();   // session stack rebased on mode entry
+      }
+      repaint();   // comments repaint (hides rail/highlights outside edit+review)
+    };
+    bar.querySelectorAll("a.rl-mode").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        enterMode(a.getAttribute("data-mode"));
+      });
+    });
+
+    gran.addEventListener("change", () => {
+      localStorage.setItem(RL.NS + "granularity", gran.value);
+      if (engine) engine.setGranularity(gran.value);
+    });
+
+    // ---- live re-diff: reducer-driven debounce ----
+    let redState = RL.initialState();
+    let timer = null;
+    let activeBlock = null;
+
+    const doRender = () => {
+      if (!engine) return;
+      if (activeBlock && !engine.blockCountChanged() && pc.contains(activeBlock))
+        engine.renderBlock(activeBlock);
+      else engine.renderAll();
+      checkpointNow();                    // debounce commit = undo checkpoint
+    };
+    const dispatch = (ev) => {
+      const { state, actions } = RL.reduce(redState, ev);
+      redState = state;
+      for (const a of actions) {
+        if (a === "cancel") { clearTimeout(timer); timer = null; }
+        if (a === "schedule") { clearTimeout(timer); timer = setTimeout(() => dispatch("timer"), RL.DEBOUNCE_MS); }
+        if (a === "render") doRender();
+      }
+    };
+
+    pc.addEventListener("input", () => {
+      if (mode !== "edit") return;
+      setDirty(true);
+      const sel = getSelection();
+      if (sel.rangeCount) {
+        let n = sel.getRangeAt(0).startContainer;
+        if (n.nodeType === 3) n = n.parentElement;
+        const block = n && n.closest ? n.closest(RL.BLOCK_SEL) : null;
+        activeBlock = block && pc.contains(block) ? block : null;
+      }
+      dispatch("input");
+    });
+    pc.addEventListener("compositionstart", () => {
+      if (ust) { ust = RL.undo.compStart(ust); undoButtons(); }   // IME guard
+      dispatch("compstart");
+    });
+    pc.addEventListener("compositionend", () => {
+      if (ust) { ust = RL.undo.compEnd(ust); undoButtons(); }
+      dispatch("compend");
+    });
+    document.addEventListener("selectionchange", () => {
+      const sel = getSelection();
+      if (!sel.rangeCount || !pc.contains(sel.anchorNode)) return;
+      dispatch(sel.isCollapsed ? "sel-collapsed" : "sel-ranged");
+      if (!ust || !sel.isCollapsed || mode !== "edit") return;
+      const c = caretNow();
+      if (!c) return;
+      if (c.blockIdx !== lastCaretBlockIdx) {   // focus moved to another block:
+        lastCaretBlockIdx = c.blockIdx;         // commit any pending burst first
+        checkpointNow();
+      }
+      // quiet caret move: update the burst-start basis (no-op while dirty)
+      ust = RL.undo.noteCaret(ust, c.blockIdx, c.off, RL.blockEditedText(c.block));
+    });
+
+    // ---- undo/redo wiring ----
+    let ust = null;             // stack state (session-local; reload clears it)
+    let committedSnap = null;   // clean article snapshot at the last checkpoint
+    let lastCaretBlockIdx = -1;
+
+    const undoButtons = () => {
+      undoBtn.disabled = !(ust && RL.undo.canUndo(ust));
+      redoBtn.disabled = !(ust && RL.undo.canRedo(ust));
+    };
+    const liveBlocksNow = () => (engine ? engine.liveBlocks() : RL.blocksOf(pc));
+    const blockTexts = () => liveBlocksNow().map(RL.blockEditedText);
+    const caretNow = () => {                    // -> {blockIdx, off, block} | null
+      const sel = getSelection();
+      if (!sel.rangeCount) return null;
+      const blocks = liveBlocksNow();
+      const idx = blocks.findIndex((b) => b.contains(sel.getRangeAt(0).startContainer));
+      if (idx < 0) return null;
+      const off = RL.captureCaret(blocks[idx]);
+      return off === null ? null : { blockIdx: idx, off, block: blocks[idx] };
+    };
+    const snapNow = (caret) =>
+      ({ texts: blockTexts(), caret: caret || { blockIdx: -1, off: 0 }, html: extract() });
+
+    const initUndo = () => {
+      ust = RL.undo.create(blockTexts());
+      committedSnap = snapNow(caretNow());
+      lastCaretBlockIdx = -1;
+      undoButtons();
+    };
+
+    // checkpoint = push per-block deltas vs the committed baseline; block-
+    // count changes become one structural entry. no-op mid-composition/clean.
+    const checkpointNow = () => {
+      if (!ust || mode !== "edit") return;
+      const c = caretNow();
+      const r = RL.undo.checkpoint(ust, blockTexts(), c ? c.blockIdx : -1, c ? c.off : 0);
+      if (r.structural) {
+        const after = snapNow(c);
+        const r2 = RL.undo.pushStructural(ust, { structural: true, before: committedSnap, after });
+        ust = r2.st;
+        if (r2.pushed) committedSnap = after;
+      } else {
+        ust = r.st;
+        if (r.pushed) committedSnap = snapNow(c);
+      }
+      undoButtons();
+    };
+
+    // apply = restore block text, re-render through the engine path, then
+    // park the caret at the recorded edited-text offset
+    const applyStep = (dir) => {
+      if (!ust || !engine) return;
+      const r = dir < 0 ? RL.undo.undo(ust) : RL.undo.redo(ust);
+      if (!r.entry) return;
+      ust = r.st;
+      const a = RL.undo.applyInfo(r.entry, dir < 0 ? "before" : "after");
+      if (a.structural) {
+        pc.innerHTML = a.entry[dir < 0 ? "before" : "after"].html;
+      } else {
+        const blocks = engine.liveBlocks();
+        for (const s of a.sets) {
+          const b = blocks[s.blockIdx];
+          if (b) b.textContent = s.text;        // engine re-renders below
+        }
+      }
+      activeBlock = null;                       // block identity may have changed
+      engine.renderAll();
+      const target = engine.liveBlocks()[a.caret.blockIdx];
+      if (target) { pc.focus(); RL.restoreCaret(target, a.caret.off); }
+      committedSnap = snapNow(a.caret);
+      setDirty(true);                           // undo past a save point stays saveable
+      undoButtons();
+    };
+
+    // ⌘z / ⇧⌘z / ⌘y — intercepted ONLY while the selection is inside the
+    // article, never when typing in overlay inputs (composedPath check).
+    // the pending burst is checkpointed first, so ⌘z undoes it.
+    const doUndo = () => { checkpointNow(); applyStep(-1); };
+    const doRedo = () => { checkpointNow(); applyStep(+1); };
+    undoBtn.addEventListener("click", doUndo);
+    redoBtn.addEventListener("click", doRedo);
+    window.addEventListener("keydown", (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "s") { e.preventDefault(); save(); return; }
+      const isUndo = k === "z" && !e.shiftKey;
+      const isRedo = (k === "z" && e.shiftKey) || k === "y";
+      if (!isUndo && !isRedo) return;
+      if (!ust || mode !== "edit") return;
+      if (fromOverlay(e)) return;               // typing in a comment box etc.
+      const sel = getSelection();
+      if (!sel.rangeCount || !pc.contains(sel.anchorNode)) return;
+      e.preventDefault();                       // native undo is broken under re-render
+      if (isUndo) doUndo(); else doRedo();
+    });
+    // paste/cut: commit the pending burst first so paste/cut is its own entry
+    pc.addEventListener("paste", checkpointNow);
+    pc.addEventListener("cut", checkpointNow);
+    pc.addEventListener("blur", checkpointNow);
+
+    // ---- save: append a snapshot to the local chain ----
+    const save = () => {
+      checkpointNow();                          // pre-save checkpoint
+      const html = (mode === "edit" || mode === "review") && engine
+        ? extract() : currentCleanHtml;
+      currentCleanHtml = html;
+      if (html === chain[chain.length - 1].html) {
+        setDirty(false);
+        dot.className = "rl-dot";
+        setStatus(`no changes · ${chain.length} snapshot${chain.length === 1 ? "" : "s"} · ${stamp()}`, "ok");
+        return;
+      }
+      try {
+        chain.push({ ts: RL.nowSec(), author, html });
+        store.saveChain(chain);
+        store.saveComments(comments);
+        setDirty(false);
+        dot.className = "rl-dot";
+        setStatus(`saved · ${chain.length} snapshots · ${stamp()}`, "ok");
+        // saved content is the new baseline for every block's clean stash
+        if (engine) for (const b of engine.liveBlocks()) {
+          if (b.__rlClean === undefined) continue;
+          const t = RL.blockEditedText(b);
+          if (t !== b.__rlCleanText) { b.__rlClean = cleanBlockHtml(b); b.__rlCleanText = t; }
+        }
+        recomposeAttribution();
+        if (engine) engine.renderAll();
+      } catch (err) {
+        dot.className = "rl-dot err";
+        setStatus(`save error: ${err.message}`, "err");
+      }
+    };
+    saveBtn.addEventListener("click", save);
+
+    // ---- export / import / reset ----
+    $("#rl-export").addEventListener("click", () => {
+      // export the LIVE state including unsaved edits (snapshot them first)
+      if (dirty) save();
+      const doc = store.exportDoc(chain, comments);
+      const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "demo.redline.json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setStatus(`exported · ${chain.length} snapshots · ${comments.length} comments`, "ok");
+    });
+    const fileInput = $("#rl-file");
+    $("#rl-import").addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const doc = JSON.parse(rd.result);
+          if (!store.validateDoc(doc)) throw new Error("not a redline.json export");
+          store.saveChain(doc.chain);
+          store.saveComments(doc.comments);
+          dirty = false;                        // suppress the beforeunload prompt
+          location.reload();
+        } catch (err) {
+          setStatus(`import error: ${err.message}`, "err");
+        }
+      };
+      rd.readAsText(f);
+    });
+    $("#rl-reset").addEventListener("click", () => {
+      if (!confirm("discard all local edits, snapshots and comments?")) return;
+      store.reset();
+      dirty = false;
+      location.reload();
+    });
+
+    // =====================================================================
+    // selection comments — quote+context anchors over the live redline.
+    // highlights are display-only spans (span.rl-cmt) stripped by every
+    // serializer and re-applied after each re-render via a MutationObserver.
+    // margin rail on wide viewports (greedy stacking + click-to-align),
+    // popover fallback under 1200px. orphans live in the list panel.
+    const REPAINT_MS = 500;   // > DEBOUNCE_MS so the redline settles first
+    let placements = new Map();  // id -> {blockIdx,start,end,method} | null (orphan)
+    let reattachId = null;
+    let painting = false;
+    let composing = false;
+    let repaintTimer = null;
+
+    const blocks = () => RL.blocksOf(pc);
+    const cBlockTexts = () => blocks().map(RL.blockEditedText);
+    // DOM boundary -> edited-text offset within its block
+    const editedOffset = (block, node, off) => {
+      const r = document.createRange();
+      r.selectNodeContents(block);
+      r.setEnd(node, off);
+      const frag = r.cloneContents();
+      let dead = 0;
+      frag.querySelectorAll("del.rl,[data-rl]").forEach((d) => { dead += d.textContent.length; });
+      return frag.textContent.length - dead;
+    };
+    const blockOfNode = (node) => {
+      let n = node.nodeType === 3 ? node.parentElement : node;
+      const b = n && n.closest ? n.closest(RL.BLOCK_SEL) : null;
+      return b && pc.contains(b) ? b : null;
+    };
+
+    const unwrap = (el) => {
+      while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el);
+      el.remove();
+    };
+    const unpaint = () => {
+      const touched = new Set();
+      pc.querySelectorAll("span.rl-cmt").forEach((s) => { touched.add(s.parentNode); unwrap(s); });
+      touched.forEach((p) => { if (p && p.normalize) p.normalize(); });
+    };
+    const wrapSpan = (block, start, end, id, resolved) => {
+      const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      let acc = 0;
+      const pieces = [];
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (RL.inDel(n)) continue;
+        const len = n.nodeValue.length;
+        const s = Math.max(start - acc, 0), e = Math.min(end - acc, len);
+        if (s < e) pieces.push({ n, s, e });
+        acc += len;
+        if (acc >= end) break;
+      }
+      for (const p of pieces) {
+        const r = document.createRange();
+        r.setStart(p.n, p.s); r.setEnd(p.n, p.e);
+        const span = document.createElement("span");
+        span.className = "rl-cmt" + (resolved ? " rl-cmt-resolved" : "");
+        span.setAttribute("data-cmt-id", id);
+        try { r.surroundContents(span); } catch (err) { /* single-text-node ranges are safe */ }
+      }
+    };
+
+    const reanchorAll = () => {
+      const texts = cBlockTexts();
+      placements = new Map();
+      for (const c of comments) placements.set(c.id, RA.reanchor(c.anchor, texts));
+    };
+
+    const commentsVisible = () => mode === "edit" || mode === "review";
+    const repaint = () => {
+      painting = true;
+      let caretBlock = null, caretOff = null;
+      const sel = getSelection();
+      if (mode === "edit" && sel.rangeCount && sel.isCollapsed && pc.contains(sel.anchorNode)) {
+        caretBlock = blockOfNode(sel.anchorNode);
+        if (caretBlock) caretOff = RL.captureCaret(caretBlock);
+      }
+      unpaint();
+      reanchorAll();
+      if (commentsVisible()) {
+        const bs = blocks();
+        for (const c of comments) {
+          if (c.resolved) continue;
+          const p = placements.get(c.id);
+          if (p && bs[p.blockIdx]) wrapSpan(bs[p.blockIdx], p.start, p.end, c.id, c.resolved);
+        }
+      }
+      if (caretBlock && caretOff !== null && pc.contains(caretBlock))
+        RL.restoreCaret(caretBlock, caretOff);
+      refreshCmtToolbar();
+      if (panel.style.display === "block") renderPanel();
+      renderRail();
+      mo.takeRecords();          // swallow our own mutations
+      painting = false;
+    };
+    const scheduleRepaint = () => {
+      clearTimeout(repaintTimer);
+      repaintTimer = setTimeout(() => {
+        const sel = getSelection();
+        if (composing || (sel.rangeCount && !sel.isCollapsed && pc.contains(sel.anchorNode)))
+          return scheduleRepaint();   // wait out IME / an active selection
+        repaint();
+      }, REPAINT_MS);
+    };
+    const mo = new MutationObserver(() => { if (!painting) scheduleRepaint(); });
+    mo.observe(pc, { childList: true, subtree: true, characterData: true });
+    pc.addEventListener("compositionstart", () => { composing = true; });
+    pc.addEventListener("compositionend", () => { composing = false; });
+
+    // local comment ops (replaces the prototype's server round-trip)
+    const newId = () =>
+      "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const commentOp = (payload) => {
+      const find = () => comments.find((x) => x.id === payload.id);
+      switch (payload.op) {
+        case "add":
+          comments.push({
+            id: newId(), author, ts: RL.nowSec(),
+            body: payload.body, anchor: payload.anchor,
+            resolved: false, replies: [],
+          });
+          break;
+        case "reply": {
+          const c = find(); if (!c) return;
+          c.replies.push({ author, ts: RL.nowSec(), body: payload.body });
+          break;
+        }
+        case "resolve": { const c = find(); if (c) c.resolved = true; break; }
+        case "unresolve": { const c = find(); if (c) c.resolved = false; break; }
+        case "delete":
+          comments = comments.filter((x) => x.id !== payload.id);
+          break;
+        case "reattach": {
+          const c = find(); if (!c) return;
+          c.anchor = payload.anchor;
+          break;
+        }
+      }
+      store.saveComments(comments);
+      repaint();
+    };
+
+    // ---- floating comment ui (all inside the shadow root) ----
+    const mkBox = (id, cls) => {
+      const d = document.createElement("div");
+      d.id = id;
+      if (cls) d.className = cls;
+      d.style.display = "none";
+      root.appendChild(d);
+      return d;
+    };
+    const selBtn = mkBox("rl-cmt-btn");
+    const newBox = mkBox("rl-cmt-new", "rl-cmt-box");
+    const thread = mkBox("rl-cmt-thread", "rl-cmt-box");
+    const panel = mkBox("rl-cmt-panel", "rl-cmt-box");
+
+    const placeAt = (box, rect, below) => {
+      box.style.display = "block";
+      box.style.visibility = "hidden";
+      let left = rect.left + scrollX;
+      left = Math.max(4, Math.min(left, scrollX + innerWidth - box.offsetWidth - 4));
+      box.style.left = left + "px";
+      box.style.top = below
+        ? (rect.bottom + scrollY + 6) + "px"
+        : (rect.top + scrollY - box.offsetHeight - 6) + "px";
+      box.style.visibility = "visible";
+    };
+    const hide = (box) => { box.style.display = "none"; };
+    const hideFloats = () => { hide(selBtn); hide(newBox); hide(thread); };
+
+    // selection -> floating comment button
+    let pendingSel = null;
+    const selectionInfo = () => {
+      const sel = getSelection();
+      if (!sel.rangeCount || sel.isCollapsed) return null;
+      const r = sel.getRangeAt(0);
+      const startBlock = blockOfNode(r.startContainer);
+      if (!startBlock || !pc.contains(r.startContainer)) return null;
+      const bs = blocks();
+      const bi = bs.indexOf(startBlock);
+      if (bi < 0) return null;
+      const start = editedOffset(startBlock, r.startContainer, r.startOffset);
+      // cross-block selections clamp to the start block (anchors are block-local)
+      const end = blockOfNode(r.endContainer) === startBlock
+        ? editedOffset(startBlock, r.endContainer, r.endOffset)
+        : RL.blockEditedText(startBlock).length;
+      if (start >= end) return null;   // entirely inside a del island
+      return { blockIdx: bi, start, end, rect: r.getBoundingClientRect() };
+    };
+    let selTimer = null;
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(() => {
+        if (newBox.style.display === "block") return;   // typing a comment
+        if (!commentsVisible()) { hide(selBtn); pendingSel = null; return; }
+        const info = selectionInfo();
+        if (!info) { hide(selBtn); pendingSel = null; return; }
+        pendingSel = info;
+        selBtn.textContent = reattachId ? "re-attach" : "comment";
+        placeAt(selBtn, info.rect, true);
+      }, 150);
+    });
+    selBtn.addEventListener("mousedown", (e) => e.preventDefault()); // keep the selection
+    selBtn.addEventListener("click", () => {
+      if (!pendingSel) return;
+      const anchor = RA.makeAnchor(cBlockTexts(), pendingSel.blockIdx,
+                                   pendingSel.start, pendingSel.end);
+      hide(selBtn);
+      if (reattachId) {
+        const id = reattachId;
+        reattachId = null;
+        commentOp({ op: "reattach", id, anchor });
+        return;
+      }
+      openNewBox(anchor, pendingSel.rect);
+    });
+
+    // new-comment box
+    const openNewBox = (anchor, rect) => {
+      newBox.innerHTML =
+        `<div class="rl-cmt-quote">“${RL.esc(anchor.exact.slice(0, 120))}` +
+        `${anchor.exact.length > 120 ? "…" : ""}”</div>` +
+        '<textarea id="rl-cmt-input" rows="3" placeholder="comment…"></textarea>' +
+        '<div class="rl-cmt-row">' +
+        `<span class="rl-cmt-meta">as ${RL.esc(author)}</span>` +
+        '<button id="rl-cmt-post">comment</button>' +
+        '<button id="rl-cmt-cancel" class="rl-cmt-ghost">cancel</button></div>';
+      placeAt(newBox, rect, true);
+      const input = newBox.querySelector("#rl-cmt-input");
+      input.focus();
+      const close = () => hide(newBox);
+      newBox.querySelector("#rl-cmt-cancel").addEventListener("click", close);
+      newBox.querySelector("#rl-cmt-post").addEventListener("click", () => {
+        const body = input.value.trim();
+        if (!body) return;
+        close();
+        commentOp({ op: "add", body, anchor });
+      });
+      input.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter")
+          newBox.querySelector("#rl-cmt-post").click();
+      });
+    };
+
+    // thread popover (the <1200px fallback; also used when no rail card)
+    const entryHtml = (a, ts, body) =>
+      `<div class="rl-cmt-entry"><span class="rl-cmt-meta">${RL.esc(a)} · ` +
+      `${RL.fmtTs(ts)}</span><div class="rl-cmt-body">${RL.esc(body)}</div></div>`;
+    const openThread = (id, rect) => {
+      const c = comments.find((x) => x.id === id);
+      if (!c) return;
+      thread.innerHTML =
+        entryHtml(c.author, c.ts, c.body) +
+        c.replies.map((r) => entryHtml(r.author, r.ts, r.body)).join("") +
+        '<textarea id="rl-cmt-reply" rows="2" placeholder="reply…"></textarea>' +
+        '<div class="rl-cmt-row">' +
+        '<button id="rl-cmt-reply-btn">reply</button>' +
+        `<button id="rl-cmt-resolve">${c.resolved ? "unresolve" : "resolve"}</button>` +
+        '<button id="rl-cmt-delete" class="rl-cmt-ghost" title="delete this thread">delete</button></div>';
+      placeAt(thread, rect, true);
+      const act = (payload) => () => { hide(thread); commentOp(payload); };
+      thread.querySelector("#rl-cmt-resolve").addEventListener("click",
+        act({ op: c.resolved ? "unresolve" : "resolve", id }));
+      thread.querySelector("#rl-cmt-delete").addEventListener("click",
+        act({ op: "delete", id }));
+      thread.querySelector("#rl-cmt-reply-btn").addEventListener("click", () => {
+        const body = thread.querySelector("#rl-cmt-reply").value.trim();
+        if (!body) return;
+        hide(thread);
+        commentOp({ op: "reply", id, body });
+      });
+    };
+
+    pc.addEventListener("click", (e) => {
+      const s = e.target.closest && e.target.closest("span.rl-cmt");
+      if (!s) return;
+      const id = s.getAttribute("data-cmt-id");
+      // with the rail up, a highlight click aligns its card; the popover is
+      // the narrow-viewport (or no-card) fallback
+      if (railActive() && cardOf(id)) { focusCard(id); return; }
+      openThread(id, s.getBoundingClientRect());
+    });
+
+    // close floats on outside click / escape (composedPath-aware: the boxes
+    // live in the shadow root, so e.target alone would only show the host)
+    document.addEventListener("mousedown", (e) => {
+      for (const box of [newBox, thread, panel]) {
+        if (box.style.display !== "block") continue;
+        const path = e.composedPath ? e.composedPath() : [];
+        if (path.includes(box)) continue;
+        if (pathMatches(e, "#rl-toolbar,#rl-cmt-btn") ||
+            (e.target.closest && e.target.closest("span.rl-cmt"))) continue;
+        hide(box);
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      hideFloats(); hide(panel);
+      if (reattachId) { reattachId = null; refreshCmtToolbar(); }
+    });
+
+    // list panel (open · resolved · orphaned + re-attach)
+    const jumpTo = (id) => {
+      const span = pc.querySelector(`span.rl-cmt[data-cmt-id="${CSS.escape(id)}"]`);
+      if (!span) return;
+      span.scrollIntoView({ block: "center", behavior: "smooth" });
+      pc.querySelectorAll(`span.rl-cmt[data-cmt-id="${CSS.escape(id)}"]`).forEach((s) => {
+        s.classList.add("rl-cmt-flash");
+        setTimeout(() => s.classList.remove("rl-cmt-flash"), 1300);
+      });
+      if (railActive() && cardOf(id)) focusCard(id);
+    };
+    const rowHtml = (c, kind) => {
+      const q = c.anchor.exact.slice(0, 48) + (c.anchor.exact.length > 48 ? "…" : "");
+      const b = c.body.slice(0, 64) + (c.body.length > 64 ? "…" : "");
+      const n = c.replies.length ? ` · ${c.replies.length} repl${c.replies.length === 1 ? "y" : "ies"}` : "";
+      return `<div class="rl-cmt-item rl-cmt-${kind}" data-id="${c.id}">` +
+        `<div class="rl-cmt-quote">“${RL.esc(q)}”</div>` +
+        `<div class="rl-cmt-body">${RL.esc(b)}</div>` +
+        `<span class="rl-cmt-meta">${RL.esc(c.author)} · ${RL.fmtTs(c.ts)}${n}` +
+        (kind === "orphan" ? ' · <button class="rl-cmt-reattach">re-attach</button>' : "") +
+        (kind === "resolved" ? ' · <button class="rl-cmt-unresolve">unresolve</button>' : "") +
+        "</span></div>";
+    };
+    const renderPanel = () => {
+      const placed = [], resolved = [], orphans = [];
+      for (const c of comments) {
+        if (c.resolved) { resolved.push(c); continue; }
+        (placements.get(c.id) ? placed : orphans).push(c);
+      }
+      panel.innerHTML =
+        '<div class="rl-cmt-row rl-cmt-panel-head">' +
+        `<span class="rl-cmt-meta">${placed.length + orphans.length} open · ` +
+        `${resolved.length} resolved · ${orphans.length} orphaned</span>` +
+        '<button id="rl-cmt-close" class="rl-cmt-ghost">close</button></div>' +
+        (comments.length ? "" : '<div class="rl-cmt-meta">no comments yet — select text to add one</div>') +
+        placed.map((c) => rowHtml(c, "open")).join("") +
+        resolved.map((c) => rowHtml(c, "resolved")).join("") +
+        (orphans.length
+          ? '<div class="rl-cmt-meta rl-cmt-sect">orphaned — the quoted text was rewritten; ' +
+            "click re-attach, then select a new range</div>" +
+            orphans.map((c) => rowHtml(c, "orphan")).join("")
+          : "");
+      panel.querySelector("#rl-cmt-close").addEventListener("click", () => hide(panel));
+      panel.querySelectorAll(".rl-cmt-item").forEach((row) => {
+        row.addEventListener("click", (e) => {
+          if (e.target.classList.contains("rl-cmt-reattach")) {
+            reattachId = row.getAttribute("data-id");
+            hide(panel);
+            refreshCmtToolbar();
+            return;
+          }
+          if (e.target.classList.contains("rl-cmt-unresolve")) {
+            commentOp({ op: "unresolve", id: row.getAttribute("data-id") });
+            return;
+          }
+          jumpTo(row.getAttribute("data-id"));
+        });
+      });
+    };
+
+    // ---- margin rail: right-gutter cards, anchor-aligned, greedy-stacked ---
+    const RAIL_BREAK = 1200;   // px viewport floor — below it the popover rules
+    const RAIL_GAP = 10;
+    const RAIL_PAD = 18;
+    const RAIL_MAXW = 300;
+    const RAIL_MINW = 150;
+    let focusedId = null;
+    let hoverId = null;
+
+    const rail = document.createElement("div");
+    rail.id = "rl-cmt-rail";
+    rail.style.display = "none";
+    root.appendChild(rail);
+    const SVGNS = "http://www.w3.org/2000/svg";
+    const wire = document.createElementNS(SVGNS, "svg");
+    wire.id = "rl-cmt-wire";
+    wire.style.display = "none";
+    const wirePath = document.createElementNS(SVGNS, "path");
+    wire.appendChild(wirePath);
+    root.appendChild(wire);
+
+    const railActive = () => {
+      if (!commentsOn || !commentsVisible() || innerWidth < RAIL_BREAK) return false;
+      return innerWidth - pc.getBoundingClientRect().right >= RAIL_MINW + RAIL_PAD;
+    };
+    const spanOf = (id) =>
+      pc.querySelector(`span.rl-cmt[data-cmt-id="${CSS.escape(id)}"]`);
+    const cardOf = (id) =>
+      rail.querySelector(`.rl-cmt-card[data-id="${CSS.escape(id)}"]`);
+
+    const markActive = () => {
+      pc.querySelectorAll("span.rl-cmt-active")
+        .forEach((s) => s.classList.remove("rl-cmt-active"));
+      if (focusedId && rail.style.display !== "none")
+        pc.querySelectorAll(`span.rl-cmt[data-cmt-id="${CSS.escape(focusedId)}"]`)
+          .forEach((s) => s.classList.add("rl-cmt-active"));
+    };
+
+    // anchor <-> card connector, drawn for the hovered or focused pair
+    const drawWire = (id) => {
+      const span = id ? spanOf(id) : null;
+      const card = id ? cardOf(id) : null;
+      if (!span || !card || rail.style.display === "none" ||
+          card.style.display === "none") { wire.style.display = "none"; return; }
+      const sr = span.getBoundingClientRect();
+      const pcRight = pc.getBoundingClientRect().right + scrollX;
+      const x0 = Math.min(sr.right + scrollX, pcRight);
+      const y0 = sr.bottom + scrollY - 1;
+      const x1 = pcRight + RAIL_PAD / 2;                    // elbow in the gutter
+      const x2 = parseFloat(rail.style.left) || (pcRight + RAIL_PAD);
+      const y1 = (parseFloat(card.style.top) || 0) + 1;
+      const W = Math.ceil(x2 + 4), H = Math.ceil(Math.max(y0, y1) + 8);
+      wire.setAttribute("width", W);
+      wire.setAttribute("height", H);
+      wire.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      wirePath.setAttribute("d", `M ${x0} ${y0} L ${x1} ${y0} L ${x1} ${y1} L ${x2} ${y1}`);
+      wire.style.display = "block";
+    };
+
+    const cardHtml = (c) => {
+      const q = c.anchor.exact.slice(0, 60) + (c.anchor.exact.length > 60 ? "…" : "");
+      return `<div class="rl-cmt-card${c.resolved ? " rl-cmt-resolved" : ""}" data-id="${c.id}">` +
+        `<div class="rl-cmt-quote">“${RL.esc(q)}”</div>` +
+        entryHtml(c.author, c.ts, c.body) +
+        c.replies.map((r) => entryHtml(r.author, r.ts, r.body)).join("") +
+        '<textarea class="rl-cmt-card-reply" rows="1" placeholder="reply…"></textarea>' +
+        '<div class="rl-cmt-row">' +
+        '<button class="rl-cmt-card-post">reply</button>' +
+        `<button class="rl-cmt-card-resolve">${c.resolved ? "unresolve" : "resolve"}</button>` +
+        "</div></div>";
+    };
+
+    // rebuild card DOM (drafts + textarea focus survive the rebuild)
+    const buildCards = () => {
+      const drafts = new Map();
+      rail.querySelectorAll(".rl-cmt-card").forEach((card) => {
+        const t = card.querySelector("textarea");
+        if (t && (t.value || root.activeElement === t))
+          drafts.set(card.getAttribute("data-id"),
+            { v: t.value, foc: root.activeElement === t,
+              s: t.selectionStart, e: t.selectionEnd });
+      });
+      const visible = comments.filter((c) => !c.resolved && placements.get(c.id));
+      rail.innerHTML = visible.map(cardHtml).join("");
+      rail.querySelectorAll(".rl-cmt-card").forEach((card) => {
+        const id = card.getAttribute("data-id");
+        card.addEventListener("mousedown", () => {
+          if (focusedId !== id) focusCard(id);
+        });
+        card.querySelector(".rl-cmt-card-resolve").addEventListener("click", () => {
+          const c = comments.find((x) => x.id === id);
+          if (!c) return;
+          commentOp({ op: c.resolved ? "unresolve" : "resolve", id });
+        });
+        card.querySelector(".rl-cmt-card-post").addEventListener("click", () => {
+          const body = card.querySelector("textarea").value.trim();
+          if (!body) return;
+          commentOp({ op: "reply", id, body });
+        });
+        const d = drafts.get(id);
+        if (d) {
+          const t = card.querySelector("textarea");
+          t.value = d.v;
+          if (d.foc) { t.focus(); t.setSelectionRange(d.s, d.e); }
+        }
+      });
+    };
+
+    // greedy top-down collision stacking; the focused pair aligns exactly
+    // and shoves its neighbors up/down
+    const positionCards = () => {
+      const pcr = pc.getBoundingClientRect();
+      const left = pcr.right + scrollX + RAIL_PAD;
+      const width = Math.min(RAIL_MAXW, innerWidth - pcr.right - RAIL_PAD - 16);
+      rail.style.display = "block";
+      rail.style.left = left + "px";
+      rail.style.top = "0px";
+      rail.style.width = width + "px";
+      const items = [];
+      rail.querySelectorAll(".rl-cmt-card").forEach((card) => {
+        const span = spanOf(card.getAttribute("data-id"));
+        if (!span) { card.style.display = "none"; return; }
+        card.style.display = "block";
+        items.push({ id: card.getAttribute("data-id"), card,
+                     anchor: span.getBoundingClientRect().top + scrollY });
+      });
+      items.sort((a, b) => a.anchor - b.anchor);
+      items.forEach((it) => { it.h = it.card.offsetHeight; });
+      const tops = items.map((it) => it.anchor);
+      const f = items.findIndex((it) => it.id === focusedId);
+      if (f >= 0) {
+        for (let i = f - 1; i >= 0; i--)         // shove neighbors above upward
+          tops[i] = Math.min(items[i].anchor, tops[i + 1] - RAIL_GAP - items[i].h);
+        for (let i = f + 1; i < items.length; i++)
+          tops[i] = Math.max(items[i].anchor, tops[i - 1] + items[i - 1].h + RAIL_GAP);
+      } else {
+        for (let i = 1; i < items.length; i++)
+          tops[i] = Math.max(items[i].anchor, tops[i - 1] + items[i - 1].h + RAIL_GAP);
+      }
+      items.forEach((it, i) => {
+        it.card.style.top = Math.max(4, tops[i]) + "px";
+        it.card.classList.toggle("rl-cmt-focus", it.id === focusedId);
+      });
+    };
+
+    const focusCard = (id) => {
+      focusedId = id;
+      positionCards();
+      markActive();
+      drawWire(id);
+    };
+
+    const renderRail = () => {
+      if (!railActive()) {
+        rail.style.display = "none";
+        wire.style.display = "none";
+        focusedId = null;
+        hoverId = null;
+        markActive();
+        return;
+      }
+      buildCards();
+      positionCards();
+      markActive();
+      drawWire(hoverId || focusedId);
+    };
+
+    // hover on either side of a pair lights the connector
+    pc.addEventListener("mouseover", (e) => {
+      const s = e.target.closest && e.target.closest("span.rl-cmt");
+      if (!s || !railActive()) return;
+      hoverId = s.getAttribute("data-cmt-id");
+      drawWire(hoverId);
+    });
+    pc.addEventListener("mouseout", (e) => {
+      if (!(e.target.closest && e.target.closest("span.rl-cmt"))) return;
+      hoverId = null;
+      drawWire(focusedId);
+    });
+    rail.addEventListener("mouseover", (e) => {
+      const card = e.target.closest(".rl-cmt-card");
+      if (!card) return;
+      hoverId = card.getAttribute("data-id");
+      drawWire(hoverId);
+    });
+    rail.addEventListener("mouseout", (e) => {
+      if (!e.target.closest(".rl-cmt-card")) return;
+      hoverId = null;
+      drawWire(focusedId);
+    });
+
+    // click anywhere else releases the focused pair
+    document.addEventListener("mousedown", (e) => {
+      if (!focusedId) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      if (path.includes(rail)) return;
+      if (pathMatches(e, "#rl-toolbar,.rl-cmt-box,#rl-cmt-btn") ||
+          (e.target.closest && e.target.closest("span.rl-cmt"))) return;
+      focusedId = null;
+      positionCards();
+      markActive();
+      drawWire(null);
+    });
+
+    // resize: rail appears/disappears at the breakpoint + card widths rewrap
+    let railResizeTimer = null;
+    addEventListener("resize", () => {
+      clearTimeout(railResizeTimer);
+      railResizeTimer = setTimeout(renderRail, 150);
+    });
+    addEventListener("load", renderRail);   // late layout shifts
+
+    // ---- comments toolbar chunk ----
+    const SHOW_CMT_KEY = RL.NS + "comments.show";
+    let commentsOn = localStorage.getItem(SHOW_CMT_KEY) !== "0";   // default on
+    let countBtn = null, cmtBtn = null;
+    const refreshCmtToolbar = () => {
+      if (!countBtn) return;
+      const open = comments.filter((c) => !c.resolved).length;
+      countBtn.textContent = reattachId
+        ? "select text to re-attach…"
+        : `${open} comment${open === 1 ? "" : "s"}`;
+      countBtn.classList.toggle("rl-cmt-arm", !!reattachId);
+      cmtBtn.textContent = `comments: ${commentsOn ? "on" : "off"}`;
+      cmtBtn.classList.toggle("on", commentsOn);
+    };
+    {
+      const sep = document.createElement("span");
+      sep.className = "rl-sep";
+      sep.textContent = "·";
+      countBtn = document.createElement("button");
+      countBtn.id = "rl-cmt-count";
+      countBtn.title = "comments — click for the list panel (jump · resolved · orphans · re-attach)";
+      cmtBtn = document.createElement("button");
+      cmtBtn.id = "rl-cmt-toggle";
+      cmtBtn.title = "comment display — off hides the margin rail and all highlights";
+      const anchorEl = bar.querySelector("#rl-counts");
+      bar.insertBefore(sep, anchorEl);
+      bar.insertBefore(countBtn, anchorEl);
+      bar.insertBefore(cmtBtn, anchorEl);
+      cmtBtn.addEventListener("click", () => {
+        commentsOn = !commentsOn;
+        localStorage.setItem(SHOW_CMT_KEY, commentsOn ? "1" : "0");
+        repaint();
+      });
+      countBtn.addEventListener("click", () => {
+        if (reattachId) { reattachId = null; refreshCmtToolbar(); return; }
+        if (panel.style.display === "block") return hide(panel);
+        renderPanel();
+        panel.style.display = "block";
+      });
+      refreshCmtToolbar();
+    }
+
+    // ---- boot ----
+    if (chain.length > 1) pc.innerHTML = currentCleanHtml;   // restore last snapshot
+    recomposeAttribution();
+    buildEngine();
+    engine.renderAll();
+    initUndo();
+    repaint();
+    setStatus(`live redline · ${chain.length} snapshot${chain.length === 1 ? "" : "s"} · local only`);
+
+    // shadow-root stylesheet (dashboard taste: mono, lowercase, dark panel)
+    function SHADOW_CSS() { return `
+:host { all: initial; }
+* { box-sizing: border-box; }
+:host {
+  --bg: #0d0f13;
+  --panel: #14171d;
+  --line: #1e2230;
+  --text: #d6dbe6;
+  --dim: #8993a7;
+  --accent: rgb(108 139 239);
+  --accent-soft: rgba(108, 139, 239, 0.12);
+  --accent-line: rgba(108, 139, 239, 0.35);
+  --ok: #6fbf8a;
+  --warn: #d4a35a;
+  --bad: #d47878;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+}
+#rl-toolbar {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+}
+#rl-toolbar .rl-brand { color: var(--dim); }
+#rl-toolbar .rl-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+  margin-right: 6px;
+  vertical-align: 1px;
+  transition: background 120ms, box-shadow 120ms;
+}
+#rl-toolbar .rl-dot.dirty { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+#rl-toolbar .rl-dot.err   { background: var(--bad);  box-shadow: 0 0 8px var(--bad); }
+#rl-toolbar a.rl-mode {
+  color: var(--dim);
+  text-decoration: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#rl-toolbar a.rl-mode:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+#rl-toolbar a.rl-mode.on { color: var(--accent); background: var(--accent-soft); }
+#rl-toolbar .rl-sep { color: var(--line); }
+#rl-toolbar button {
+  font: inherit;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 6px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+#rl-toolbar button:hover { background: rgba(108, 139, 239, 0.22); }
+#rl-toolbar button:disabled { opacity: 0.5; cursor: default; }
+#rl-toolbar button.rl-ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--dim);
+}
+#rl-toolbar button.rl-ghost:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+#rl-toolbar select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 4px;
+}
+#rl-toolbar .rl-status { color: var(--dim); }
+#rl-toolbar .rl-status.ok  { color: var(--ok); }
+#rl-toolbar .rl-status.err { color: var(--bad); }
+#rl-toolbar .rl-counts { color: var(--dim); }
+#rl-toolbar .rl-counts b { color: var(--text); font-weight: 600; }
+#rl-toolbar .rl-chip {
+  background: rgba(111, 191, 138, 0.12);
+  border: 1px solid rgba(111, 191, 138, 0.35);
+  color: var(--text);
+}
+#rl-toolbar .rl-chip:hover { background: rgba(111, 191, 138, 0.22); }
+#rl-toolbar .rl-legend { color: var(--dim); }
+#rl-toolbar .rl-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 3px;
+  vertical-align: 0;
+}
+#rl-toolbar button.rl-cmt-arm { background: rgba(212, 163, 90, 0.16); border-color: rgba(212, 163, 90, 0.55); }
+#rl-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 2147483001;
+  padding: 3px 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#rl-cmt-btn {
+  position: absolute;
+  z-index: 2147483001;
+  padding: 3px 10px;
+  background: var(--panel);
+  border: 1px solid rgba(212, 163, 90, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warn);
+  cursor: pointer;
+  user-select: none;
+}
+#rl-cmt-btn:hover { background: rgba(212, 163, 90, 0.16); }
+.rl-cmt-box {
+  position: absolute;
+  z-index: 2147483001;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.rl-cmt-box textarea, .rl-cmt-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  resize: vertical;
+}
+.rl-cmt-box button, .rl-cmt-card button {
+  font: inherit;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 6px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.rl-cmt-box button:hover, .rl-cmt-card button:hover { background: rgba(108, 139, 239, 0.22); }
+.rl-cmt-box button.rl-cmt-ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--dim);
+}
+.rl-cmt-row { display: flex; align-items: center; gap: 8px; }
+.rl-cmt-row .rl-cmt-meta { margin-right: auto; }
+.rl-cmt-quote {
+  color: var(--dim);
+  border-left: 2px solid rgba(212, 163, 90, 0.55);
+  padding-left: 8px;
+  margin: 2px 0 4px;
+}
+.rl-cmt-meta { color: var(--dim); font-size: 11px; }
+.rl-cmt-body { white-space: pre-wrap; margin: 2px 0 6px; }
+.rl-cmt-entry { border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.rl-cmt-entry:last-of-type { border-bottom: none; }
+#rl-cmt-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 64px;
+  width: 360px;
+  max-height: 60vh;
+  overflow-y: auto;
+  z-index: 2147483001;
+}
+.rl-cmt-panel-head { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.rl-cmt-item {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin: 8px 0;
+  cursor: pointer;
+}
+.rl-cmt-item:hover { border-color: var(--accent-line); }
+.rl-cmt-item .rl-cmt-body { margin-bottom: 2px; }
+.rl-cmt-item.rl-cmt-resolved { opacity: 0.6; }
+.rl-cmt-item.rl-cmt-orphan { border-style: dashed; cursor: default; }
+.rl-cmt-sect { display: block; margin-top: 10px; }
+.rl-cmt-reattach, .rl-cmt-unresolve { font-size: 11px; padding: 0 6px; }
+#rl-cmt-rail {
+  position: absolute;
+  top: 0;
+  z-index: 2147482000;               /* under popovers + toolbar */
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.rl-cmt-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: top 160ms ease;
+}
+.rl-cmt-card:hover { border-color: rgba(212, 163, 90, 0.45); }
+.rl-cmt-card.rl-cmt-focus {
+  border-color: var(--warn);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  z-index: 3;
+}
+.rl-cmt-card .rl-cmt-quote {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rl-cmt-card button { font-size: 11px; padding: 1px 8px; }
+#rl-cmt-wire {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 2147481999;
+}
+#rl-cmt-wire path {
+  stroke: var(--warn);
+  stroke-width: 1.25;
+  fill: none;
+  opacity: 0.8;
+}
+`; }
+  })();
+})();
+</script>
+</body>
+</html>
