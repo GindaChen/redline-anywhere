@@ -13,11 +13,44 @@ no build step.
 
 ## Status
 
-**v0 — single-file demo.** The engine and overlay live in
-[`docs/index.html`](docs/index.html). Extension and embed-script shells are
-planned; see [`design/DESIGN.md`](design/DESIGN.md) for the full design and
-[`labs/`](labs/) for the planned risk-reduction labs (dynamic pages, shadow-DOM
-isolation, MV3 packaging).
+**v0.2 — demo + Chrome extension (load-unpacked).** The canonical engine lives
+in [`src/`](src/) (`redline-core.js`, `overlay.js`, `watchdog.js`, vendored
+jsdiff); the demo ([`docs/index.html`](docs/index.html)) and the extension
+([`extension/`](extension/)) carry verbatim copies guarded by
+`tools/check-drift.sh`. See [`design/DESIGN.md`](design/DESIGN.md) for the
+design, [`design/decisions/`](design/decisions/) for the ADRs, and
+[`labs/`](labs/) for the run risk-reduction labs (dynamic pages, MV3
+extension world).
+
+## Chrome extension
+
+Install (no store listing yet — load unpacked):
+
+1. clone this repo
+2. open `chrome://extensions`, turn on **Developer mode** (top right)
+3. **Load unpacked** → pick the [`extension/`](extension/) directory
+
+Use:
+
+- on any page, press **⌥⇧R** (Alt+Shift+R) — or click the toolbar icon and
+  hit **redline this page**
+- the extension outlines what it thinks the main content is: **click to
+  confirm**, **esc** to cycle candidates; your pick is remembered per page
+- edit in place — the diff renders live; select text to comment; **save**
+  snapshots the chain; **⌥⇧R** again toggles the overlay off (state stays)
+- the toolbar **popup** is the index: every redlined page with its counts,
+  open / export `.redline.json` / import / delete, and your author identity
+- on pages that keep re-rendering themselves (heavy hydration), a banner
+  offers to **freeze a copy** and keep editing there — one click restores the
+  live page
+
+Privacy: the extension requests **activeTab + scripting + storage** only — no
+`host_permissions`, no "read all sites" warning. Nothing is injected into any
+page until *you* invoke it on that tab, and everything it saves stays in
+extension-local storage on your machine (`chrome.storage.local`); there is no
+server. Auto-restoring the overlay when you revisit a page is deliberately
+impossible under this model — re-invoke with ⌥⇧R, and pages opened from the
+popup show a badge hint when they need it.
 
 ## Features
 

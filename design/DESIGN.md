@@ -66,8 +66,14 @@ file:// and GitHub Pages.
 
 ## Open decisions (iterating)
 
-1. Scope selection default: auto-detect + click-to-pick fallback (rec) vs always-pick.
-2. Priority after demo: Chrome extension (rec — works on any page you read) vs embed script (needs site cooperation).
+1. ~~Scope selection default~~ **DECIDED (ADR 0002, shipped)**: auto-detect
+   (`article` → `main` → largest-text descent) + outline with click-confirm /
+   esc-cycle; the confirmed scope is remembered per page.
+2. ~~Priority after demo~~ **DECIDED (ADR 0002, shipped)**: Chrome extension
+   (MV3, activeTab-only, load-unpacked) — `extension/`. Embed script remains
+   future work.
 3. Sharing: is file export/import + baked HTML enough for v0, or is server sync needed sooner?
-4. Live-DOM editing vs frozen-copy mode as the DEFAULT on arbitrary pages (L001 decides).
+4. ~~Live-DOM vs frozen-copy default~~ **DECIDED (L001 verdict, shipped)**:
+   live-DOM is the default; a churn watchdog offers a freeze-copy takeover on
+   re-rendering pages. See `labs/L001-dynamic-pages/` and ADR 0002 lab notes.
 5. Name: `redline-anywhere` is a working title — rename freely.
