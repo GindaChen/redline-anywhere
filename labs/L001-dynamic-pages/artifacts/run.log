@@ -1,0 +1,17 @@
+PASS  S1 static: live redline renders — ins=3
+PASS  S1 static: watchdog stays quiet — external=0
+PASS  S1 static: edit survives idling
+PASS  S2 gentle: live redline renders under React — ins=1
+OBSERVED  S2 gentle after ticks — ticks=5 ins=1 edit=true external=0
+PASS  S2 gentle: edit SURVIVES stable-vdom re-renders
+PASS  S2 gentle: watchdog stays quiet — external=0
+OBSERVED  S3 text: redline right after debounce — ins=1 edit=true (a 1s tick can clobber it before this snapshot)
+OBSERVED  S3 text after ticks — ticks=7 ins=0 edit=false external=7 churn={"count":3,"windowMs":10000}
+PASS  S3 text: watchdog detects churn — external=7
+OBSERVED  S3 text: live-DOM edit fate — CLOBBERED by React (as expected)
+PASS  S3 takeover: frozen copy carries the redline — ins=3 edit=false
+PASS  S3 takeover: edits persist through further ticks — ins=8
+OBSERVED  S4 remount after ticks — ticks=6 ins=0 edit=false external=6 churn={"count":3,"windowMs":10000}
+PASS  S4 remount: watchdog detects churn — external=6
+
+L001: all green

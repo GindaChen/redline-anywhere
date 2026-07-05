@@ -2,10 +2,18 @@
 
 ## jsdiff 9.0.0
 
-`docs/index.html` inlines the UMD browser build of
+`src/vendor/diff.js` (also inlined into `docs/index.html` and copied into
+`extension/`) is the UMD browser build of
 [jsdiff](https://github.com/kpdecker/jsdiff) (npm package `diff`, version
-9.0.0) so the demo is fully self-contained. jsdiff is distributed under the
-BSD-3-Clause license, reproduced below.
+9.0.0) so demo and extension are fully self-contained. jsdiff is distributed
+under the BSD-3-Clause license, reproduced below.
+
+## React 18.3.1 (labs only)
+
+`labs/L001-dynamic-pages/vendor/` carries the UMD production builds of
+[React and ReactDOM](https://react.dev) 18.3.1 (MIT license, notice retained
+in the files) so the dynamic-page lab fixture runs without any network access.
+React is not part of the shipped demo or extension.
 
 ```
 BSD 3-Clause License

@@ -1,0 +1,11 @@
+PASS  (a) chrome.scripting injects 5-file engine — {"ok":true}
+PASS  (b) shadow overlay renders on a real page — {"overlay":true,"toolbar":true,"editable":true,"title":"probe:on"}
+PASS  (b') live redline renders — ins=1
+PASS  (c) chrome.storage.local round-trip (keyed by normalized url) — {"keys":["page:http://127.0.0.1:50634/labs/L002-extension-shell/fixture.html"],"chainLen":2,"title":"probe:on"}
+PASS  (d) toggle off restores the page — {"overlay":false,"ins":0,"editable":false}
+PASS  (d') toggle on restores redlines from storage — {"overlay":true,"ins":1}
+PASS  (e) activeTab-only: executeScript WITHOUT gesture is refused — {"ok":false,"error":"Cannot access contents of the page. Extension manifest must request permission to access the respective host."}
+PASS  (e') page untouched without a grant
+OBSERVED  (e) automation caveat — the real icon-click/⌥⇧R gesture grants activeTab per Chrome's UI, which CDP cannot synthesize; the gesture path runs the SAME executeScript call — mechanics proven above with an explicit localhost grant
+
+L002: all green

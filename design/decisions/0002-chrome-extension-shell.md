@@ -63,6 +63,29 @@ any website the user happens to open — install once in the browser, no per-sit
 - Engine now exists in two forms (src/ + inlined demo) guarded by a drift check —
   the price of keeping both "no build step" and a single-file demo.
 
+## Lab notes (post-run)
+
+- **L001 (dynamic pages) — verdict: live-DOM stays the default; freeze-copy is
+  the offered takeover, not the default.** Measured: edits survive React
+  re-renders indefinitely while the framework's vdom for the edited subtree is
+  stable (the common reading-page case); text-patching or key-remounting ticks
+  clobber edits within one tick. The shipped watchdog (external-mutation
+  batches ≥ 3 within 10s, 1200ms user-activity quiet window) fired within ~3
+  ticks in both churn modes, and the freeze-copy takeover carried the chain +
+  post-takeover edits losslessly. Two implementation facts baked in from the
+  lab: framework element swaps arrive as *separate* MutationRecords (the
+  external test aggregates added/removed across the batch), and edits typed
+  between churn onset and the takeover click can be lost — the banner says so.
+- **L002 (MV3 world) — verdict: PASS as designed.** Multi-file plain-script
+  injection, isolated-world overlay, per-URL chrome.storage.local records all
+  work; storage adapter writes must be serialized (one record per page,
+  concurrent chain+comments saves otherwise lose one write). Confirmed
+  negative: without a gesture-granted activeTab, executeScript is refused —
+  so the popup's "open + auto-activate" can only *attempt* injection and must
+  fall back to a badge hint; and branded Chrome ≥ 137 removed
+  --load-extension, so automation loads unpacked extensions via the CDP
+  Extensions domain (`--enable-unsafe-extension-debugging`).
+
 ## When to revisit
 Web Store review may force permission or CSP changes; multi-device sync would move
 storage to chrome.storage.sync/backend — both are post-v1.

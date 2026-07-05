@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>L001 static fixture</title>
+<style>
+  body { font: 16px/1.6 Georgia, serif; max-width: 680px; margin: 40px auto; }
+</style>
+</head>
+<body>
+<article id="content">
+  <h1>Tidal gardens of the inner harbor</h1>
+  <p>Volunteers replanted the eelgrass beds in staggered rows so that each low
+  tide exposes a different stripe of the meadow, and the herons adjusted their
+  patrol routes within a week.</p>
+  <p>The monitoring buoys log temperature and turbidity every ninety seconds,
+  and the harbormaster publishes the feed unfiltered, which the school across
+  the water turned into a standing math exercise.</p>
+  <p>Nobody expected the oyster racks to double as a wave brake, but the ferry
+  wakes now arrive at the promenade noticeably softer than they did two
+  summers ago.</p>
+</article>
+<script src="/src/vendor/diff.js"></script>
+<script src="/src/redline-core.js"></script>
+<script src="/src/overlay.js"></script>
+<script src="/src/watchdog.js"></script>
+<script src="lab-mount.js"></script>
+<script>
+  addEventListener("load", () => {
+    window.__lab.mount(document.getElementById("content"));
+  });
+</script>
+</body>
+</html>

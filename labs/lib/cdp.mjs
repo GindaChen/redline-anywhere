@@ -132,6 +132,14 @@ export async function evalIn(browser, sessionId, expression) {
   return r.result.value;
 }
 
+// load an unpacked extension via CDP. NOTE: branded Chrome >= 137 removed the
+// --load-extension flag; the supported automation path is the Extensions CDP
+// domain, which requires launching with --enable-unsafe-extension-debugging.
+export async function loadExtension(browser, path) {
+  const { id } = await browser.send("Extensions.loadUnpacked", { path });
+  return id;
+}
+
 // find a target by predicate on targetInfo (e.g. extension service worker)
 export async function findTarget(browser, pred, timeoutMs = 10000) {
   const t0 = Date.now();

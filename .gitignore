@@ -10,3 +10,6 @@
 
 # local tooling
 node_modules/
+
+# lab throwaway builds (assembled by run.sh from probe/ + src/)
+labs/L002-extension-shell/artifacts/build/

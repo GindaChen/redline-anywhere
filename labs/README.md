@@ -5,15 +5,21 @@ Risk-reduction labs for the parts of the design that are NOT yet proven
 reproducible experiment with a hypothesis, a runnable fixture, and a verdict —
 built before the corresponding feature, not after.
 
-Planned:
+Protocol per lab: `README.md` (Hypothesis / How to run / Expected vs Observed /
+Verdict), an idempotent `run.sh`, and `artifacts/run.log` from the last run.
+`lib/` holds the shared dependency-free CDP driver + static server.
 
-- **L001 — dynamic pages**: can live-DOM editing coexist with React/Vue
-  hydration re-renders, or must frozen-copy mode be the default? (This decides
-  whether "any page" is honest.)
-- **L002 — shadow DOM**: rail positioning + selection APIs across the shadow
-  boundary (`getSelection()` composition differs per browser).
-- **L003 — MV3 extension packaging**: content-script world, CSP interactions,
-  storage quotas for large pages.
-
-None run yet — the v0 demo (`docs/index.html`) only uses mechanisms that were
-already validated elsewhere.
+- **L001 — dynamic pages** (`L001-dynamic-pages/`, RUN — verdict: live-DOM
+  default with watchdog + freeze-copy takeover offer): can live-DOM editing
+  coexist with React re-renders? Yes while the framework's vdom for the edited
+  subtree is stable; churning subtrees clobber edits within a tick, the
+  watchdog detects it within ~3 ticks, and the freeze-copy takeover continues
+  the session.
+- **L002 — MV3 extension world** (`L002-extension-shell/`, RUN — verdict:
+  PASS): activeTab+scripting-only injection of the multi-file engine, shadow
+  overlay from the isolated world, chrome.storage.local round-trip (writes
+  must be serialized), toggle off/on. Also pinned: branded Chrome ≥ 137 needs
+  CDP `Extensions.loadUnpacked` for automation, and no code runs without a
+  user-gesture grant.
+- **L003 — extension packaging extras** (planned): Web Store packaging, CSP
+  interactions on hostile pages, storage quotas for very large pages.

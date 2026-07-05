@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>L001 react fixture</title>
+<style>
+  body { font: 16px/1.6 Georgia, serif; max-width: 680px; margin: 40px auto; }
+  #clock { color: #888; font-size: 13px; }
+</style>
+</head>
+<body>
+<!-- a React 18 app (vendored UMD, no network) that re-renders on a 1s timer.
+     ?mode=
+       gentle  — only the clock line (outside the article vdom text) changes;
+                 the article's vdom is stable across renders
+       text    — every paragraph's vdom text alternates a trailing space each
+                 tick, so React patches each paragraph's text node every tick
+       remount — every paragraph's key changes each tick, so React unmounts
+                 and recreates the paragraph elements every tick -->
+<div id="root"></div>
+<script src="vendor/react.production.min.js"></script>
+<script src="vendor/react-dom.production.min.js"></script>
+<script src="/src/vendor/diff.js"></script>
+<script src="/src/redline-core.js"></script>
+<script src="/src/overlay.js"></script>
+<script src="/src/watchdog.js"></script>
+<script src="lab-mount.js"></script>
+<script>
+(() => {
+  "use strict";
+  const e = React.createElement;
+  const MODE = new URLSearchParams(location.search).get("mode") || "gentle";
+  const PARAS = [
+    "The depot reopened as a seed library, and the old arrival board now " +
+    "announces germination dates instead of platforms.",
+    "A retired signal engineer wired the greenhouse vents to the same relay " +
+    "logic that once sequenced the yard switches, and the tomatoes thrived.",
+    "The night shift kept the habit of logging everything, so the compost " +
+    "ledger reads like a dispatch record, precise to the minute.",
+  ];
+  window.__reactTicks = 0;
+  function App() {
+    const [tick, setTick] = React.useState(0);
+    React.useEffect(() => {
+      const id = setInterval(() => setTick((t) => { window.__reactTicks = t + 1; return t + 1; }), 1000);
+      return () => clearInterval(id);
+    }, []);
+    return e("div", null,
+      e("p", { id: "clock" }, "render tick " + tick),
+      e("article", { id: "content" },
+        e("h1", null, "Hydrated: the seed depot"),
+        PARAS.map((t, i) => e("p", {
+          key: MODE === "remount" ? `${i}-${tick}` : i,
+        }, MODE === "text" ? t + (tick % 2 ? " " : "") : t))));
+  }
+  ReactDOM.createRoot(document.getElementById("root")).render(e(App));
+  // mount the overlay after React's first commit
+  const tryMount = () => {
+    const c = document.getElementById("content");
+    if (c) window.__lab.mount(c);
+    else setTimeout(tryMount, 50);
+  };
+  addEventListener("load", () => setTimeout(tryMount, 100));
+})();
+</script>
+</body>
+</html>
